@@ -10,6 +10,7 @@ High is the default on every device, including the Galaxy S23. Existing saved ch
 
 - Nearby trees combine textured foliage, tapered branches and seeded leaf clusters. Distant trees share a lighter mesh. Vegetation uses the existing mapped positions and stays offline.
 - A per-hole texture adds shade under trees and projects soft shadows with the sun angle. Rough, mown grass, sand and paths have separate surface treatments.
+- Downhill views use local camera clearance to keep nearby turf visible. The sky now filters continuously across the panorama seam.
 - Simple four-corner buildings gain pitched roofs. Tee markers have beveled edges and a contrasting stripe.
 - Broadcast is available in normal rounds. Bunker and water contact can show a brief spray during playback. These effects use the existing shot timeline.
 - Garmin input, course survey data, scoring and collision calculations are unchanged. The replay and foliage enhancements are visual approximations.
