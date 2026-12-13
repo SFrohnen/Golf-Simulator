@@ -1,12 +1,6 @@
 name: Build Android APK
 on:
   workflow_dispatch:
-    inputs:
-      generate_commentary:
-        description: "Generate licensed ElevenLabs dialogue clips (uses account credits)"
-        required: false
-        type: boolean
-        default: false
   push:
     branches: [ main, master ]
     paths: ['r10-source.zip', '.github/workflows/android-apk.yml']
@@ -21,7 +15,7 @@ jobs:
         working-directory: r10-build
     steps:
       - uses: actions/checkout@v4
-      - name: Validate and extract v0.66.2+ source ZIP
+      - name: Validate and extract v0.67.0+ source ZIP
         working-directory: .
         run: |
           python3 - <<'PYSOURCE'
@@ -38,8 +32,8 @@ jobs:
               version = package.get("version", "unknown")
               print("Source version:", version, flush=True)
               match = re.match(r"^(\d+)\.(\d+)\.(\d+)", version)
-              assert match and tuple(map(int, match.groups())) >= (0, 66, 2), "Workflow/source mismatch: upload v0.66.2 or newer as r10-source.zip"
-              required = {"app/src/main/assets/real-assets.js", "app/src/main/assets/real-assets-license.txt", "app/src/main/assets/real-scene.js", "tools/fetch-real-assets.py", "tests/real-assets.test.py", "tools/build-three.mjs"}
+              assert match and tuple(map(int, match.groups())) >= (0, 67, 0), "Workflow/source mismatch: upload v0.67.0 or newer as r10-source.zip"
+              required = {"app/src/main/assets/real-assets.js", "app/src/main/assets/real-assets-license.txt", "app/src/main/assets/real-scene.js", "tools/fetch-real-assets.py", "tests/real-assets.test.py", "tools/build-three.mjs", "tools/generate-neural-commentary.py", "tools/neural-dialogues.json"}
               missing = required - names
               assert not missing, "Source ZIP missing required files: " + ", ".join(sorted(missing))
               assert "fetch-real-assets.py" in package.get("scripts", {}).get("build:three", ""), "Source ZIP has an outdated build:three script"
@@ -79,7 +73,7 @@ jobs:
       - name: Test environmental realism and caddie safety
         run: node tests/tour-realism-v065.test.js && node tests/visual-realism-v066.test.js
       - name: Test avatar-free presentation and commentary playback
-        run: node tests/commentary-v0661.test.js && node tests/avatar-free-replay.test.js && python tools/generate-commentary.py
+        run: node tests/commentary-v0661.test.js && node tests/avatar-free-replay.test.js && node tests/offline-audio-v067.test.js && python tools/generate-neural-commentary.py
       - name: Restore validated offline asset cache
         uses: actions/cache@v4
         with:
@@ -166,20 +160,30 @@ jobs:
           node tests/course3d.test.js
           node tests/course-world.test.js
           node tests/tree-flight.test.js
-      - name: Generate optional licensed commentary audio
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.generate_commentary }}
-        env:
-          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
-          R10_COMMENTATOR_A: ${{ vars.R10_COMMENTATOR_A }}
-          R10_COMMENTATOR_B: ${{ vars.R10_COMMENTATOR_B }}
-        run: python tools/generate-commentary.py --generate
-      - name: Upload reusable commentary pack
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.generate_commentary }}
-        uses: actions/upload-artifact@v4
+      - name: Restore generated neural audio cache
+        id: audio_cache
+        uses: actions/cache@v4
         with:
-          name: R10-Commentary-Pack
-          path: r10-build/app/src/main/assets/commentary-pack.js
-          if-no-files-found: error
+          path: r10-build/app/src/main/assets/commentary
+          key: r10-kokoro-067-${{ hashFiles('r10-build/tools/generate-neural-commentary.py', 'r10-build/tools/neural-dialogues.json') }}
+      - name: Install build-time neural voice dependencies
+        if: steps.audio_cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends espeak-ng ffmpeg
+          python -m venv .voice-venv
+          .voice-venv/bin/python -m pip install --upgrade pip
+          .voice-venv/bin/python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
+          .voice-venv/bin/python -m pip install 'kokoro==0.9.4' 'misaki[en]==0.9.4' 'transformers>=4.45,<5' 'numpy<2.3' soundfile
+          .voice-venv/bin/python -m spacy download en_core_web_sm
+      - name: Generate all embedded voices automatically
+        if: steps.audio_cache.outputs.cache-hit != 'true'
+        env:
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          OMP_NUM_THREADS: '4'
+        run: .voice-venv/bin/python tools/generate-neural-commentary.py --generate
+      - name: Verify the full offline voice pack (required)
+        run: python tools/generate-neural-commentary.py --verify
       - name: Use Google Cloud mirror for Maven Central dependencies
         run: |
           python3 - <<'PYMAVEN'
@@ -210,6 +214,8 @@ jobs:
               assert "assets/real-assets-license.txt" in apk.namelist(), "Asset license missing"
           print("PASS: Three.js and real assets in APK", len(runtime), len(pack), "bytes")
           PYAPK
+      - name: Verify all embedded neural recordings inside APK
+        run: python tools/generate-neural-commentary.py --apk app/build/outputs/apk/debug/app-debug.apk
       - name: Verify native package identity and debug signature
         run: |
           set -euo pipefail
@@ -233,9 +239,20 @@ jobs:
             r10-build/app/build/outputs/apk/debug/app-debug.apk
             r10-build/apk-sha256.txt
           if-no-files-found: error
-      - name: Test actual Three.js WebGL rendering (after verified APK upload)
+      - name: Upload a small sample of the actual generated commentators
+        uses: actions/upload-artifact@v4
+        with:
+          name: R10-Commentator-Voice-Samples
+          path: |
+            r10-build/app/src/main/assets/commentary/intro-00.mp3
+            r10-build/app/src/main/assets/commentary/cheer-00.mp3
+            r10-build/app/src/main/assets/commentary/quiet-00.mp3
+            r10-build/app/src/main/assets/commentary/coach_open-00.mp3
+          if-no-files-found: error
+      - name: Test offline voice playback and actual Three.js WebGL rendering (after verified APK upload)
         run: |
           npx playwright install --with-deps chromium
+          node tests/offline-audio-browser.cjs
           node tests/three-browser-smoke.cjs
       - name: Upload graphics comparison screenshots
         if: always()
@@ -259,3 +276,5 @@ jobs:
           name: R10-v066-Visual-Comparison
           path: r10-build/visual-review-v066/
           if-no-files-found: warn
+
+# END OF COMPLETE WORKFLOW - R10 v0.66.2 build fix
