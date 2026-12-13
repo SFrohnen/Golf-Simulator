@@ -1,6 +1,12 @@
 name: Build Android APK
 on:
   workflow_dispatch:
+    inputs:
+      generate_commentary:
+        description: "Generate licensed ElevenLabs dialogue clips (uses account credits)"
+        required: false
+        type: boolean
+        default: false
   push:
     branches: [ main, master ]
     paths: ['r10-source.zip', '.github/workflows/android-apk.yml']
@@ -72,6 +78,8 @@ jobs:
         run: node tests/v043.test.js && node tests/v044.test.js && node tests/v045.test.js && node tests/v046.test.js && node tests/v047.test.js && node tests/v048.test.js && node tests/v049.test.js && node tests/v050.test.js && node tests/v051.test.js && node tests/v052.test.js && node tests/v053.test.js && node tests/v054.test.js && node tests/v055.test.js && node tests/v056.test.js
       - name: Test environmental realism and caddie safety
         run: node tests/tour-realism-v065.test.js && node tests/visual-realism-v066.test.js
+      - name: Test avatar-free presentation and commentary playback
+        run: node tests/commentary-v0661.test.js && python tools/generate-commentary.py
       - name: Restore validated offline asset cache
         uses: actions/cache@v4
         with:
@@ -112,20 +120,6 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           node tests/three-browser-smoke.cjs
-      - name: Review v0.66 visual changes against v0.65 baseline
-        env:
-          R10_VISUAL_OUT: visual-review-v066
-          R10_VISUAL_BASELINE: tests/fixtures/v065-visual/manifest.json
-        run: |
-          node tests/visual-review.cjs
-          python tests/compare-visual-v066.py visual-review-v066
-      - name: Upload v0.66 before and after comparisons
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: R10-v066-Visual-Comparison
-          path: r10-build/visual-review-v066/
-          if-no-files-found: warn
       - name: Upload graphics comparison screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -183,6 +177,20 @@ jobs:
           node tests/course3d.test.js
           node tests/course-world.test.js
           node tests/tree-flight.test.js
+      - name: Generate optional licensed commentary audio
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.generate_commentary }}
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          R10_COMMENTATOR_A: ${{ vars.R10_COMMENTATOR_A }}
+          R10_COMMENTATOR_B: ${{ vars.R10_COMMENTATOR_B }}
+        run: python tools/generate-commentary.py --generate
+      - name: Upload reusable commentary pack
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.generate_commentary }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: R10-Commentary-Pack
+          path: r10-build/app/src/main/assets/commentary-pack.js
+          if-no-files-found: error
       - name: Use Google Cloud mirror for Maven Central dependencies
         run: |
           python3 - <<'PYMAVEN'
@@ -245,3 +253,17 @@ jobs:
             r10-build/app/build/outputs/apk/debug/app-debug.apk
             r10-build/apk-sha256.txt
           if-no-files-found: error
+      - name: Review v0.66 visual changes against v0.65 baseline
+        env:
+          R10_VISUAL_OUT: visual-review-v066
+          R10_VISUAL_BASELINE: tests/fixtures/v065-visual/manifest.json
+        run: |
+          node tests/visual-review.cjs
+          python tests/compare-visual-v066.py visual-review-v066
+      - name: Upload v0.66 before and after comparisons
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: R10-v066-Visual-Comparison
+          path: r10-build/visual-review-v066/
+          if-no-files-found: warn
