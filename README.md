@@ -1,3 +1,7 @@
+> **Current Android release source · v0.68.0-alpha**
+>
+> The [build workflow](.github/workflows/android-apk.yml) extracts [r10-source.zip](r10-source.zip). See [what changed and how to play](RELEASE-v0.68.0.md). The loose root files and notes below document the legacy prototype.
+
 # R10 Private Range · Android 0.2.0-alpha
 
 Private, offline-first Android driving range for a **Garmin Approach R10**. All app data stays on the phone. No remote account, SDK subscription, or `INTERNET` permission.
