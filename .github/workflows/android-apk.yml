@@ -3,6 +3,10 @@ on:
   workflow_dispatch:
   push:
     branches: [ main, master ]
+    paths: ['r10-source.zip']
+concurrency:
+  group: r10-android-apk-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -60,6 +64,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Validate merged official course data
+        run: node tests/official-terrain-merge.test.js && node tests/official-data-merge.test.js
       - name: Restore validated offline asset cache
         uses: actions/cache@v4
         with:
@@ -152,7 +158,19 @@ jobs:
           node tests/course3d.test.js
           node tests/course-world.test.js
           node tests/tree-flight.test.js
-      - run: gradle --no-daemon assembleDebug
+      - name: Assemble Android APK (retry Maven rate limits)
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if gradle --no-daemon assembleDebug 2>&1 | tee gradle-build.log; then
+              exit 0
+            fi
+            if [[ "$attempt" == 3 ]] || ! grep -qiE '429.*Too Many Requests|status code 429|HTTP 429' gradle-build.log; then
+              exit 1
+            fi
+            sleep "$((attempt * 30))"
+          done
+          exit 1
       - name: Verify Three.js and real assets are inside the APK
         run: |
           python3 - <<'PYAPK'
@@ -178,7 +196,7 @@ jobs:
           "$tools/aapt" dump badging "$apk" > apk-badging.txt
           head -n 1 apk-badging.txt
           grep -q "name='com.privategolf.r10range'" apk-badging.txt
-          grep -q "versionCode='77'" apk-badging.txt
+          grep -q "versionCode='78'" apk-badging.txt
           sha256sum "$apk" | tee apk-sha256.txt
       - uses: actions/upload-artifact@v4
         with:
