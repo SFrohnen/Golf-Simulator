@@ -1,0 +1,89 @@
+name: Import official course elevation (review only)
+on:
+  workflow_dispatch:
+    inputs:
+      course:
+        description: Official DTM source to acquire
+        required: true
+        type: choice
+        options:
+          - trier
+          - kikuoka
+          - weiherhof
+          - all
+      wcs_coverage:
+        description: Optional Saarland DGM1 WCS identifier (otherwise discover from service)
+        required: false
+        type: string
+      step:
+        description: Game raster spacing, metres
+        required: true
+        type: choice
+        default: '5'
+        options:
+          - '5'
+          - '10'
+permissions:
+  contents: read
+jobs:
+  import:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Extract current source archive
+        run: |
+          mkdir r10-dem-build
+          unzip -q r10-source.zip -d r10-dem-build
+          test -f r10-dem-build/tools/import_highres_dem.py
+      - name: Install geospatial dependencies
+        run: python -m pip install numpy rasterio pyproj fiona shapely
+      - name: Test importer on synthetic fixture
+        working-directory: r10-dem-build
+        run: |
+          python tests/highres-dem.test.py
+          python tests/lidar-trees.test.py
+          python tests/v056-data.test.py
+      - name: Download official source and stage verified grid
+        working-directory: r10-dem-build
+        env:
+          COURSE: ${{ inputs.course }}
+          STEP: ${{ inputs.step }}
+          WCS_COVERAGE: ${{ inputs.wcs_coverage }}
+        run: |
+          set -euo pipefail
+          courses=("$COURSE")
+          if [[ "$COURSE" == all ]]; then courses=(trier kikuoka weiherhof); fi
+          for course in "${courses[@]}"; do
+            extra=()
+            if [[ "$course" == weiherhof && -n "$WCS_COVERAGE" ]]; then extra=(--wcs-coverage "$WCS_COVERAGE"); fi
+            python tools/import_highres_dem.py --course "$course" --official --step "$STEP" "${extra[@]}" --bundle --report "../terrain-review-$course.json"
+          done
+      - name: Validate geometry, terrain, and selected tee positions
+        working-directory: r10-dem-build
+        run: |
+          node tests/terrain.test.js
+          node tests/v049.test.js
+          node tests/v050.test.js
+          node tests/v051.test.js && node tests/v052.test.js && node tests/v053.test.js && node tests/v054.test.js && node tests/v055.test.js && node tests/v056.test.js
+          node tests/course-world.test.js
+          node tools/audit-tee-layout.cjs ../yellow-tee-audit.csv ../all-tee-audit.csv
+      - name: Package proposed source for human review (no repository write)
+        run: |
+          cd r10-dem-build
+          zip -qr ../r10-source-terrain-review.zip . -x '*/__pycache__/*' '*.pyc' '*/node_modules/*'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: R10-Official-Terrain-Review
+          path: |
+            r10-source-terrain-review.zip
+            terrain-review-*.json
+            yellow-tee-audit.csv
+            all-tee-audit.csv
+          if-no-files-found: error
