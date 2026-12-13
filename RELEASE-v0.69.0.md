@@ -4,7 +4,7 @@
 
 Start a Demo round on Trier, Hole 1. In **View**, select **3D course**, **Hybrid scenery** and **Medium**. Select **Broadcast** for a tee, chase and landing sequence. **Minimal HUD** hides the inset map, title, extra tips and tournament commentary. The shot controls, connection status, wind, lie and score stay accessible. Tap the same button to restore the full display. This preference survives a restart.
 
-Try High for a closer look at the branches and grass. If the phone gets warm or flight playback stutters, switch to Medium or Low. Low retains ground shading and skips detailed limbs, grass clusters and spray. The 3D framebuffer has a ceiling of about 2.07 million pixels at rest and 1.15 million in motion, with the existing adaptive scale applied to motion. Text and touch input keep their own resolution. Actual frame rate, battery use and outdoor thermal behavior require a physical device.
+On devices with a coarse primary pointer, Medium is the default until you choose another quality. Existing saved choices take priority. Try High for a closer look at the branches and grass. If the phone gets warm or flight playback stutters, switch to Medium or Low. Low retains ground shading and skips detailed limbs, grass clusters and spray. The 3D framebuffer has a ceiling of about 2.07 million pixels at rest and 1.15 million in motion, with the existing adaptive scale applied to motion. Text and touch input keep their own resolution. Actual frame rate, battery use and outdoor thermal behavior require a physical device.
 
 ## Scenery and replay
 
