@@ -64,8 +64,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Verify source and Android release identity early
+        run: node tests/release-identity.test.js
       - name: Validate merged official course data
         run: node tests/official-terrain-merge.test.js && node tests/official-data-merge.test.js
+      - name: Test graphics and gesture regression
+        run: node tests/v043.test.js && node tests/v044.test.js && node tests/v045.test.js && node tests/v046.test.js && node tests/v047.test.js && node tests/v048.test.js && node tests/v049.test.js && node tests/v050.test.js && node tests/v051.test.js && node tests/v052.test.js && node tests/v053.test.js && node tests/v054.test.js && node tests/v055.test.js && node tests/v056.test.js
       - name: Restore validated offline asset cache
         uses: actions/cache@v4
         with:
@@ -115,8 +119,6 @@ jobs:
           if-no-files-found: warn
       - name: Test flight engine
         run: node tests/flight.test.js
-      - name: Test graphics and gesture regression
-        run: node tests/v043.test.js && node tests/v044.test.js && node tests/v045.test.js && node tests/v046.test.js && node tests/v047.test.js && node tests/v048.test.js && node tests/v049.test.js && node tests/v050.test.js && node tests/v051.test.js && node tests/v052.test.js && node tests/v053.test.js && node tests/v054.test.js && node tests/v055.test.js && node tests/v056.test.js
       - name: Simulate 1,000 deterministic shots
         env:
           R10_STRICT: '1'
@@ -144,6 +146,11 @@ jobs:
           node tests/course-rollout.test.js
           node tests/career.test.js
           node tests/tour-immersive.test.js
+          node tests/tour-competition-v060.test.js
+          node tests/tour-extras-v061.test.js
+          node tests/tour-ai-v062.test.js
+          node tests/tour-visual-v063.test.js
+          node tests/tour-environment-v064.test.js
           node tests/course-review-v058.test.js
           node tests/terrain.test.js
           node tests/course-map.test.js
