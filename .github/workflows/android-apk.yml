@@ -192,11 +192,70 @@ jobs:
           print("Maven Central mirror configured for plugin and application dependencies")
           PYMAVEN
       - name: Assemble Android APK (retry Maven rate limits)
+        run: >-
+          set -o pipefail; for attempt in 1 2 3; do if gradle --no-daemon --max-workers=2 assembleDebug 2>&1 | tee gradle-build.log; then exit 0; fi; if [[ "$attempt" == 3 ]] || ! grep -qiE "429.*Too Many Requests|status code 429|HTTP 429" gradle-build.log; then exit 1; fi; sleep "$((attempt * 90))"; done; exit 1
+      - name: Verify Three.js and real assets are inside the APK
         run: |
-          set -o pipefail
-          for attempt in 1 2 3; do
-            if gradle --no-daemon --max-workers=2 assembleDebug 2>&1 | tee gradle-build.log; then
-              exit 0
-            fi
-            if [[ "$attempt" == 3 ]] || ! grep -qiE '429.*Too Many Requests|status code 429|HTTP 429' gradle-build.log; then
-              exit 
+          python3 - <<'PYAPK'
+          from pathlib import Path
+          from zipfile import ZipFile
+          runtime = Path("app/src/main/assets/three-runtime.js").read_bytes()
+          assert len(runtime) > 100000, "Three.js runtime missing or placeholder"
+          pack = Path("app/src/main/assets/real-assets.js").read_bytes()
+          assert len(pack) > 100000, "Real asset bundle missing or placeholder"
+          with ZipFile("app/build/outputs/apk/debug/app-debug.apk") as apk:
+              assert apk.read("assets/three-runtime.js") == runtime, "APK runtime differs from built runtime"
+              assert "assets/three-license.txt" in apk.namelist(), "Three.js license missing"
+              assert apk.read("assets/real-assets.js") == pack, "APK real asset bundle differs from downloaded pack"
+              assert "assets/real-assets-license.txt" in apk.namelist(), "Asset license missing"
+          print("PASS: Three.js and real assets in APK", len(runtime), len(pack), "bytes")
+          PYAPK
+      - name: Verify native package identity and debug signature
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          "$tools/aapt" dump badging "$apk" > apk-badging.txt
+          head -n 1 apk-badging.txt
+          grep -q "name='com.privategolf.r10range'" apk-badging.txt
+          expected_code=$(awk '$1=="versionCode" {print $2; exit}' app/build.gradle)
+          test -n "$expected_code"
+          grep -q "versionCode='$expected_code'" apk-badging.txt
+          expected_version=$(node -p "require('./package.json').version")
+          grep -Fq "versionName='$expected_version-alpha'" apk-badging.txt
+          sha256sum "$apk" | tee apk-sha256.txt
+      - uses: actions/upload-artifact@v4
+        id: apk_upload
+        with:
+          name: R10-Private-Range-APK
+          path: |
+            r10-build/app/build/outputs/apk/debug/app-debug.apk
+            r10-build/apk-sha256.txt
+          if-no-files-found: error
+      - name: Test actual Three.js WebGL rendering (after verified APK upload)
+        run: |
+          npx playwright install --with-deps chromium
+          node tests/three-browser-smoke.cjs
+      - name: Upload graphics comparison screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: R10-Graphics-Comparison
+          path: r10-build/visual-previews/*.png
+          if-no-files-found: warn
+      - name: Review v0.66 visual changes against v0.65 baseline
+        if: ${{ always() && !cancelled() && steps.apk_upload.outcome == 'success' }}
+        env:
+          R10_VISUAL_OUT: visual-review-v066
+          R10_VISUAL_BASELINE: tests/fixtures/v065-visual/manifest.json
+        run: |
+          node tests/visual-review.cjs
+          python tests/compare-visual-v066.py visual-review-v066
+      - name: Upload v0.66 before and after comparisons
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: R10-v066-Visual-Comparison
+          path: r10-build/visual-review-v066/
+          if-no-files-found: warn
