@@ -1,0 +1,61 @@
+name: Import official Kikuoka LiDAR crowns (review only)
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_large_download:
+        description: Download official 5.3 GB nationwide crown archive (requires runner disk space)
+        type: boolean
+        default: false
+      add_isolated:
+        description: Also include guarded new isolated crowns in candidate (otherwise matched crowns only)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  import:
+    if: inputs.confirm_large_download
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Extract current source
+        run: mkdir r10-build && unzip -q r10-source.zip -d r10-build
+      - name: Install vector tooling and test
+        run: |
+          python -m pip install fiona shapely pyproj numpy rasterio
+          python r10-build/tests/lidar-trees.test.py
+          python r10-build/tests/v056-data.test.py
+      - name: Acquire ACT crown polygons (not points or vertical segments)
+        run: |
+          set -euo pipefail
+          test "$(df -Pk . | awk 'NR==2 {print $4}')" -ge 6500000 || { echo 'Insufficient space for nationwide download'; exit 1; }
+          curl --fail --location --retry 2 --connect-timeout 30 --max-time 2700 --max-filesize 6500000000 -o crowns.zip 'https://download.data.public.lu/resources/lidar-2024-arbres/20261001-120647/act2024-lidar-trees-polygons.gdb.zip'
+          python r10-build/tools/extract_official_tree_archive.py crowns.zip "$PWD/crown-data" > gdb-path.txt
+          rm crowns.zip
+      - name: Stage candidate and review report
+        env:
+          ADD_ISOLATED: ${{ inputs.add_isolated }}
+        run: |
+          set -euo pipefail
+          extra=()
+          if [[ "$ADD_ISOLATED" == true ]]; then extra=(--add-isolated); fi
+          python r10-build/tools/import_lidar_trees.py --file "$(cat gdb-path.txt)" --report "$PWD/tree-review.json" --bundle "${extra[@]}"
+          cd r10-build
+          node tests/tree-flight.test.js
+          node tests/course-world.test.js
+          zip -qr ../r10-source-tree-review.zip . -x '*/__pycache__/*' '*.pyc' '*/node_modules/*'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: R10-Official-Tree-Review
+          path: |
+            tree-review.json
+            r10-source-tree-review.zip
+          if-no-files-found: warn
