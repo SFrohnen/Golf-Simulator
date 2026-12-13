@@ -143,6 +143,8 @@ jobs:
           node tests/course.test.js
           node tests/course-rollout.test.js
           node tests/career.test.js
+          node tests/tour-immersive.test.js
+          node tests/course-review-v058.test.js
           node tests/terrain.test.js
           node tests/course-map.test.js
           node tests/weiherhof.test.js
@@ -207,7 +209,11 @@ jobs:
           "$tools/aapt" dump badging "$apk" > apk-badging.txt
           head -n 1 apk-badging.txt
           grep -q "name='com.privategolf.r10range'" apk-badging.txt
-          grep -q "versionCode='78'" apk-badging.txt
+          expected_code=$(awk '$1=="versionCode" {print $2; exit}' app/build.gradle)
+          test -n "$expected_code"
+          grep -q "versionCode='$expected_code'" apk-badging.txt
+          expected_version=$(node -p "require('./package.json').version")
+          grep -Fq "versionName='$expected_version-alpha'" apk-badging.txt
           sha256sum "$apk" | tee apk-sha256.txt
       - uses: actions/upload-artifact@v4
         with:
