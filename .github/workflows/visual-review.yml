@@ -1,0 +1,46 @@
+name: R10 Visual Review (no APK required)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths: ['r10-source.zip', '.github/workflows/visual-review.yml']
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: r10-build
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract source
+        working-directory: .
+        run: mkdir r10-build && unzip -oq r10-source.zip -d r10-build && test -f r10-build/tests/visual-review.cjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Restore asset cache
+        uses: actions/cache@v4
+        with:
+          path: .r10-asset-cache
+          key: r10-real-assets-v1-visual-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            r10-real-assets-v1-
+      - name: Build offline Three.js and assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R10_ASSET_CACHE: ${{ github.workspace }}/.r10-asset-cache/core.json
+        run: npm install --no-audit --no-fund && npm run build:three
+      - name: Install browser
+        run: npx playwright install --with-deps chromium
+      - name: Generate offline interactive workbench
+        run: python3 tools/make-visual-preview.py visual-review/workbench.html
+      - name: Render fixed-camera review gallery
+        run: node tests/visual-review.cjs
+      - name: Upload screenshots and metrics even if a render fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: R10-Visual-Review
+          path: r10-build/visual-review/
+          if-no-files-found: warn
