@@ -66,6 +66,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Build original character meshes in headless Blender
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends blender
+          cp ../characters/{build.py,base.obj,*.target} tools/characters/
+          blender -b --factory-startup --python-exit-code 1 -P tools/characters/build.py
+          test -s character-build/Private-Range.blend
+          node tests/players.test.js
+      - name: Upload editable Blender characters
+        uses: actions/upload-artifact@v4
+        with:
+          name: Private-Range-Blender
+          path: |
+            r10-build/character-build/Private-Range.blend
+            r10-build/tools/characters/build.py
+            r10-build/app/src/main/assets/players-blender.js
+          if-no-files-found: error
       - name: Verify source and Android release identity early
         run: node tests/release-identity.test.js
       - name: Validate merged official course data
@@ -210,6 +227,8 @@ jobs:
           pack = Path("app/src/main/assets/real-assets.js").read_bytes()
           assert len(pack) > 100000, "Real asset bundle missing or placeholder"
           with ZipFile("app/build/outputs/apk/release/app-release-unsigned.apk") as apk:
+              for asset in ["players-blender.js","players.js"]:
+                  assert apk.read("assets/"+asset) == Path("app/src/main/assets/"+asset).read_bytes()
               assert apk.read("assets/three-runtime.js") == runtime, "APK runtime differs from built runtime"
               assert "assets/three-license.txt" in apk.namelist(), "Three.js license missing"
               assert apk.read("assets/real-assets.js") == pack, "APK real asset bundle differs from downloaded pack"
@@ -276,6 +295,7 @@ jobs:
           npx playwright install --with-deps chromium
           node tests/offline-audio-browser.cjs
           node tests/three-browser-smoke.cjs
+          R10_VISUAL_OUT=visual-previews node tests/players-review.cjs
       - name: Upload graphics comparison screenshots
         if: always()
         uses: actions/upload-artifact@v4

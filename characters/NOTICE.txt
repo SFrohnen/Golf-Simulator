@@ -1,0 +1,6 @@
+Head geometry is adapted from MakeHuman Community's hm08 base and adult macro targets.
+The original CC0 declarations and copyright notices are preserved in each source file.
+https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj
+https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data/targets/macrodetails
+https://creativecommons.org/publicdomain/zero/1.0/
+The clothing, equipment and runtime rig were created for Private Range.
