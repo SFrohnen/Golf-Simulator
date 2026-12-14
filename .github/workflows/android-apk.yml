@@ -5,7 +5,7 @@ on:
     branches: [ main, master ]
     paths: ['r10-source.zip', '.github/workflows/android-apk.yml']
 concurrency:
-  group: r10-android-apk-${{ github.ref }}
+  group: r10-android-apk-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 permissions:
   contents: read
@@ -73,7 +73,6 @@ jobs:
           cp ../characters/{build.py,base.obj,*.target} tools/characters/
           blender -b --factory-startup --python-exit-code 1 -P tools/characters/build.py
           test -s character-build/Private-Range.blend
-          node tests/players.test.js
       - name: Upload editable Blender characters
         uses: actions/upload-artifact@v4
         with:
@@ -128,7 +127,7 @@ jobs:
           if expected_missing: print("WARNING: optional asset fallback:", sorted(expected_missing))
           PYASSETS
       - name: Test Three.js geometry adapter
-        run: node tests/three-scene.test.js
+        run: node tests/players.test.js && node tests/three-scene.test.js
       - name: Test flight engine
         run: node tests/flight.test.js
       - name: Simulate 1,000 deterministic shots

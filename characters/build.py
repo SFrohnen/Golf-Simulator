@@ -108,7 +108,7 @@ def portrait(pro):
     obj=new('Anatomical portrait','skin',points,[[remap[i] for i in f] for f in keep],'face')
     mod=obj.modifiers.new('Mobile topology','DECIMATE')
     obj.data.calc_loop_triangles()
-    mod.ratio=min(1,(2450 if pro else 1350)/len(obj.data.loop_triangles))
+    mod.ratio=min(1,(8200 if pro and closeup else 2450 if pro else 1350)/len(obj.data.loop_triangles))
     bpy.context.view_layer.objects.active=obj
     bpy.ops.object.modifier_apply(modifier=mod.name)
     for side in (-1,1):
@@ -138,7 +138,7 @@ def portrait(pro):
 
 def body(role):
     pro=role=='Golfer';bag=role=='Caddie';fan=role=='Spectator'
-    N=6 if fan else 16 if pro else 12
+    N=6 if fan else 25 if closeup else 16 if pro else 12
     for side in (-1,1):
         k=str(side)
         u=side*(.222 if pro else .117)
@@ -151,6 +151,18 @@ def body(role):
         joints['upper'+k]=(shoulder,elbow)
         joints['lower'+k]=(elbow,hand)
         def limb(part,tag,rows):
+            if closeup:
+                # Each sleeve-to-wrist and hip-to-ankle strip is a single
+                # continuous surface. Bind the second half to the next joint.
+                if part=='calf' or (part=='lower' and rows[0][0]<0):return
+                if part=='leg':
+                    rows=rows[:-1]+[(1,.074,.078),(1.095,.071,.074),(1.30,.073,.075),
+                         (1.68,.056,.063),(1.89,.058,.068),(1.96,.063,.071),(2,.06,.065)]
+                if part=='upper' and tag=='polo':
+                    rows=[(-.18,.06,.065),(.14,.08,.083),(.48,.074,.076),(.60,.071,.074)]
+                if part=='upper' and tag=='skin':
+                    rows=[(.38,.063,.064),(.67,.058,.061),(.91,.049,.049),(1,.049,.047),
+                          (1.10,.05,.05),(1.29,.055,.05),(1.75,.035,.038),(1.951,.031,.034)]
             loft(part+k,tag,[(v,w,d,0,0) for v,w,d in rows],N,part+k)
         limb('leg','pants',[(-.10,.091,.105),(.22,.101,.11),(.63,.082,.086),(.91,.071,.074),(1.045,.069,.076)])
         limb('calf','pants' if not fan else 'skin',[(-.05,.072,.075),(.30,.073,.075),(.68,.056,.063),(.89,.058,.068),(.96,.063,.071),(1,.06,.065)])
@@ -231,21 +243,64 @@ def body(role):
             bar('Club','metal',(x,1.1,z+.02),end,.008)
             oval('Headcover','white' if j%2 else 'gold',end,(.034,.046,.032),6)
 
+def refine():
+    # Keep hard edges on the visor, soles, stitching and hardware. Round the
+    # large volumes and shape small tension folds within the garment surface.
+    for obj in list(coll.objects):
+        if not obj.name.startswith(('leg','calf','upper','lower','Shoe','Tailored polo','Neck','Seat','Fitted cap','Finger','Thumb','Short hair','Collar','Outsole','Heel counter')):
+            continue
+        mod=obj.modifiers.new('Close-up tailoring','SUBSURF')
+        mod.levels=1
+        mod.render_levels=1
+        bpy.context.view_layer.objects.active=obj
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+        for vert in obj.data.vertices:
+            x,y,z=vert.co
+            if obj.name.startswith('Tailored polo'):
+                strength=.004*math.exp(-((z-1.026)/.079)**2)
+                vert.co.y+=strength*sin(143*z+13*x+5*sin(9*x))
+            elif obj.name.startswith(('leg','calf')):
+                f=abs(z-1)
+                vert.co.y+=.0032*sin(54*f+38*x)*math.exp(-((f-.13)/.16)**2)
+        obj.data.update()
+        if obj.name.startswith('leg') or (obj.name.startswith('upper') and obj['fabric']=='skin'):
+            first=obj['joint']
+            second=first.replace('leg','calf').replace('upper','lower')
+            a=obj.vertex_groups.new(name=first)
+            b=obj.vertex_groups.new(name=second)
+            for v in obj.data.vertices:
+                f=min(1,max(0,(v.co.z-.77)/.46))
+                w=f*f*(3-2*f)
+                a.add([v.index],1-w,'REPLACE')
+                b.add([v.index],w,'REPLACE')
+            # Keep the rigged bind strip in a straight rest pose in Blender.
+            u,d=joints[first]
+            tip=joints[second][1]
+            axis=xyz(tip)-xyz(u)
+            obj.rotation_quaternion=axis.to_track_quat('Z','Y')
+            obj.scale.z=axis.length/2
+
 def export():
     result={}
-    for i,role in enumerate(['Golfer','Caddie','Spectator']):
-        global offset,coll,joints
+    for i,role in enumerate(['Golfer','Caddie','Spectator','GolferHigh']):
+        global offset,coll,joints,closeup
+        closeup=role=='GolferHigh'
         offset=(i-1)*1.6
         coll=bpy.data.collections.new(role)
         scene.collection.children.link(coll)
         joints={}
-        body(role)
+        body('Golfer' if closeup else role)
+        if closeup:refine()
         data=[]
         for obj in coll.objects:
             mesh=obj.data
             mesh.calc_loop_triangles()
             points=[[round(v.co.x*1000),round(v.co.z*1000),round(-v.co.y*1000)] for v in mesh.vertices]
-            data.append([obj['joint'],obj['fabric'],points,[list(t.vertices) for t in mesh.loop_triangles]])
+            record=[obj['joint'],obj['fabric'],points,[list(t.vertices) for t in mesh.loop_triangles]]
+            if obj.vertex_groups:
+                child=obj.vertex_groups[1]
+                record.append([child.name,[round(child.weight(v.index)*255) for v in mesh.vertices]])
+            data.append(record)
         result[role]=data
         print(role,sum(len(t[3]) for t in data),'triangles')
     (A/'players-blender.js').write_text('globalThis.RangeCast='+json.dumps(dict(colors=palette,models=result),separators=(',',':'))+';\n')
