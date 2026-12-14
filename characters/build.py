@@ -105,6 +105,13 @@ def portrait(pro):
     ids=sorted({i for f in keep for i in f})
     remap={i:j for j,i in enumerate(ids)}
     points=[(vs[i].x*.107,1.595+(vs[i].y-ey)*.105,.085+(vs[i].z-ez)*.106) for i in ids]
+    # Tuck the cut perimeter of the scan inside the moving neck.
+    def taper(x,y,z):
+        f=min(1,max(0,(1.493-y)/.038))
+        r=math.hypot(x,z-.012)
+        k=1-f*max(0,1-.039/max(.001,r))
+        return x*k,y,.012+(z-.012)*k
+    points=[taper(*p) for p in points]
     obj=new('Anatomical portrait','skin',points,[[remap[i] for i in f] for f in keep],'face')
     mod=obj.modifiers.new('Mobile topology','DECIMATE')
     obj.data.calc_loop_triangles()
@@ -114,8 +121,8 @@ def portrait(pro):
     for side in (-1,1):
         x=side*.032
         oval('Sclera','white',(x,1.595,.085),(.0138,.012,.014),10,'face')
-        oval('Iris','eye',(x,1.594,.0985),(.0054,.0056,.0019),8,'face')
-        oval('Brow','hair',(x,1.611,.107),(.021,.003,.003),10,'face')
+        oval('Iris','eye',(x,1.59,.098),(.0054,.0056,.0019),8,'face')
+        oval('Brow','hair',(x,1.611,.101),(.021,.003,.003),10,'face')
         oval('Sideburn','hair',(side*.076,1.611,.04),(.005,.024,.021),8,'face')
     oval('Lips','mouth',(0,1.517,.117),(.023,.003,.002),10,'face')
     profile('Short hair','hair',[(1.513,.051,.041,-.028),(1.57,.075,.061,-.018),(1.622,.084,.085,-.002),(1.674,.084,.097,.012)],14,'face')
@@ -193,10 +200,10 @@ def body(role):
     profile('Seat','pants',[(.79,.139,.105,0),(.86,.179,.126,0),(.954,.158,.115,0)],N,'root')
     profile('Belt','leather',[(.919,.167,.121,0),(.956,.162,.12,0)],N,'root')
     box('Buckle','metal',0,.937,.122,.042,.018,.009)
-    profile('Tailored polo','polo',[(.94,.16,.12,0),(.99,.171,.132,.003),(1.11,.16,.124,0),(1.26,.205,.135,.006),(1.35,.227,.122,0),(1.39,.18,.10,0),(1.435,.079,.075,0)],N)
-    profile('Neck','skin',[(1.39,.07,.07,0),(1.51,.059,.06,.017)],N)
+    if not bag:profile('Tailored polo','polo',[(.94,.16,.12,0),(.99,.171,.132,.003),(1.11,.16,.124,0),(1.26,.205,.135,.006),(1.35,.227,.122,0),(1.39,.18,.10,0),(1.435,.079,.075,0)],N)
+    profile('Neck','skin',[(1.39,.07,.07,0),(1.532,.056,.063,.01)],N)
     profile('Collar','trim',[(1.389,.106,.096,0),(1.442,.077,.074,0)],N)
-    if not fan:
+    if pro:
         box('Placket','trim',0,1.342,.126,.016,.06,.01,'body')
         for j in range(2):box('Button','white',0,1.365-j*.033,.139,.006,.006,.006,'body')
     if pro:
@@ -207,8 +214,8 @@ def body(role):
             profile('Piqué stripe','trim',[(y,rx,rz,.006),(y+.006,rx+.001,rz,.006)],16)
         oval('Shirt crest','white',(-.089,1.33,.12),(.014,.012,.004),8,'body')
     if bag:
-        profile('Course bib','bib',[(.966,.18,.141,.003),(1.15,.184,.146,.003),(1.335,.221,.149,.003),(1.395,.14,.118,0)],10)
-        box('Bib patch','trim',0,1.245,.151,.093,.044,.006,'body')
+        profile('Course bib','bib',[(.942,.165,.128,0),(.99,.18,.141,.003),(1.15,.184,.146,.003),(1.28,.215,.149,.003),(1.345,.224,.128,0),(1.39,.18,.103,0),(1.425,.083,.074,0)],16)
+        profile('Bib band','trim',[(1.225,.211,.152,.003),(1.27,.222,.154,.003)],16)
     if not fan:portrait(pro)
     else:
         face='face'
