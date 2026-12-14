@@ -18,14 +18,15 @@
 </div>
 <output id="statusBox" role="status"></output>
 <section hidden id="finish">
-<div><strong>1 &nbsp; Store the secret in GitHub</strong>
-<p>Open <a href="https://github.com/SFrohnen/Golf-Simulator/settings/secrets/actions/new" target="_blank" rel="noopener noreferrer">New repository secret</a>. Use the name <code>R10_SIGNING_KEY</code>.</p>
-<button id="copy">Copy private key for GitHub</button>
-<small>Paste only into the GitHub secret field and select Add secret. Do not send the key in chat. Clear clipboard history afterward.</small>
+<div><strong>Keep your public fingerprint</strong>
+<p>Save this value with your records. Local signing uses it to check the backup. It is safe to share.</p>
+<code id="fingerprint"></code><button id="publicCopy">Copy public fingerprint</button>
 <button id="save">Save encrypted backup again</button></div>
-<div><strong>2 &nbsp; Share only this public fingerprint</strong>
-<p>Send this 64-character value to Codex to lock the build to your key. Copying it replaces the private key on the clipboard.</p>
-<code id="fingerprint"></code><button id="publicCopy">Copy public fingerprint</button></div>
+<p>For local signing you are done. Keep the JSON backup and password private.</p>
+<details><summary>Optional automated signing with GitHub Actions</summary>
+<p>Only if you want GitHub to sign future builds, open <a href="https://github.com/SFrohnen/Golf-Simulator/settings/secrets/actions/new" target="_blank" rel="noopener noreferrer">New repository secret</a>. Use <code>R10_SIGNING_KEY</code>. Never overwrite a previous key. Pin the public fingerprint in signing/public-key.sha256.</p>
+<button id="copy">Copy private key for GitHub</button>
+<small>Paste only into the GitHub secret field. Never send the key in chat. Clear clipboard history afterward.</small></details>
 <p>Close this tab when finished. No local browser storage is used.</p>
 </section>
 <script>

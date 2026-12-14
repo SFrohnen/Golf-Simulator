@@ -30,6 +30,9 @@ new_certs_dir = .
 serial = serial
 default_md = sha256
 policy = name
+x509_extensions = profile
+[profile]
+subjectKeyIdentifier = hash
 [name]
 commonName = supplied
 CA
