@@ -1,6 +1,6 @@
-> **Current Android release source · v0.70.0-alpha**
+> **Current Android release source · v0.71.0-alpha**
 >
-> The [build workflow](.github/workflows/android-apk.yml) extracts [r10-source.zip](r10-source.zip). See [what changed and how to play](RELEASE-v0.70.0.md). The loose root files and notes below document the legacy prototype.
+> The [build workflow](.github/workflows/android-apk.yml) extracts [r10-source.zip](r10-source.zip). See [what changed and how to play](RELEASE-v0.71.0.md). The loose root files and notes below document the legacy prototype.
 
 # R10 Private Range · Android 0.2.0-alpha
 
