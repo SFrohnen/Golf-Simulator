@@ -23,7 +23,7 @@ test ! -e "$scratch/rejected.apk"
 sign original r10-build/probe.apk first
 sign original "$latest" next
 for file in first next; do
-  apksigner verify --print-certs "$scratch/$file.apk" | grep 'certificate SHA-256 digest:' > "$scratch/$file.cert"
+  apksigner verify --print-certs-pem "$scratch/$file.apk" | sed -n '/BEGIN CERTIFICATE/,/END CERTIFICATE/p' > "$scratch/$file.cert"
   aapt dump badging "$scratch/$file.apk" > "$scratch/$file.info"
   grep "^package: name='com.privategolf.r10range'" "$scratch/$file.info"
 done

@@ -102,11 +102,12 @@ def sign(bundle, backup, pin, output, password):
         subprocess.run(signer + ['sign', '--ks', str(store), '--ks-type', 'PKCS12',
                        '--ks-pass', 'stdin', '--v4-signing-enabled', 'false',
                        '--out', str(target), str(source)], input=(secret+'\n').encode(), check=True)
-        report = subprocess.check_output(signer + ['verify', '--verbose', '--print-certs', str(target)], text=True)
-        for check in ('Number of signers: 1', 'Signer #1 certificate SHA-256 digest: '+digest,
-                      'Signer #1 public key SHA-256 digest: '+pin):
-            if check not in report.splitlines():
-                raise ValueError('Signature verification failed')
+        report = subprocess.check_output(signer + ['verify', '--print-certs-pem', str(target)])
+        if report.count(b'BEGIN CERTIFICATE') != 1:
+            raise ValueError('Expected exactly one certificate')
+        match = x509.load_pem_x509_certificate(report[report.index(b'-----BEGIN CERTIFICATE-----'):])
+        if match.fingerprint(hashes.SHA256()).hex() != digest:
+            raise ValueError('Signature verification failed')
         with target.open('rb') as signed, output.open('xb') as dst:
             shutil.copyfileobj(signed, dst)
     print('Verified signing certificate SHA-256', digest)

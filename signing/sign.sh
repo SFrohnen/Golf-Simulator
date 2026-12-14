@@ -45,9 +45,13 @@ if [[ -n ${CERT_PIN:-} && $cert != "$CERT_PIN" ]]; then
   exit 1
 fi
 apksigner sign --key key.der --cert cert.der --v4-signing-enabled false --out signed.apk "$src"
-apksigner verify --verbose --print-certs signed.apk > verify.txt
-grep -Fx "Signer #1 certificate SHA-256 digest: $cert" verify.txt
-grep -Fx "Signer #1 public key SHA-256 digest: $pin" verify.txt
-grep -Fx 'Number of signers: 1' verify.txt
-grep -q '^Verified using v2 scheme .*: true$' verify.txt
+apksigner verify --verbose signed.apk
+# Compare the actual certificate bytes. Build Tools releases use different
+# human-readable labels and spacing in --print-certs output.
+apksigner verify --print-certs-pem signed.apk > verify.txt
+test "$(grep -c 'BEGIN CERTIFICATE' verify.txt)" = 1
+sed -n '/BEGIN CERTIFICATE/,/END CERTIFICATE/p' verify.txt |
+  openssl x509 -outform DER -out verified.der
+cmp cert.der verified.der
+echo "Verified certificate SHA-256 $cert"
 mv signed.apk "$dest"
