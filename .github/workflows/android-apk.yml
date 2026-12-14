@@ -7,6 +7,8 @@ on:
 concurrency:
   group: r10-android-apk-${{ github.ref }}
   cancel-in-progress: false
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -197,7 +199,7 @@ jobs:
           PYMAVEN
       - name: Assemble Android APK (retry Maven rate limits)
         run: >-
-          set -o pipefail; for attempt in 1 2 3; do if gradle --no-daemon --max-workers=2 assembleDebug 2>&1 | tee gradle-build.log; then exit 0; fi; if [[ "$attempt" == 3 ]] || ! grep -qiE "429.*Too Many Requests|status code 429|HTTP 429" gradle-build.log; then exit 1; fi; sleep "$((attempt * 90))"; done; exit 1
+          set -o pipefail; for attempt in 1 2 3; do if gradle --no-daemon --max-workers=2 assembleRelease 2>&1 | tee gradle-build.log; then exit 0; fi; if [[ "$attempt" == 3 ]] || ! grep -qiE "429.*Too Many Requests|status code 429|HTTP 429" gradle-build.log; then exit 1; fi; sleep "$((attempt * 90))"; done; exit 1
       - name: Verify Three.js and real assets are inside the APK
         run: |
           python3 - <<'PYAPK'
@@ -207,7 +209,7 @@ jobs:
           assert len(runtime) > 100000, "Three.js runtime missing or placeholder"
           pack = Path("app/src/main/assets/real-assets.js").read_bytes()
           assert len(pack) > 100000, "Real asset bundle missing or placeholder"
-          with ZipFile("app/build/outputs/apk/debug/app-debug.apk") as apk:
+          with ZipFile("app/build/outputs/apk/release/app-release-unsigned.apk") as apk:
               assert apk.read("assets/three-runtime.js") == runtime, "APK runtime differs from built runtime"
               assert "assets/three-license.txt" in apk.namelist(), "Three.js license missing"
               assert apk.read("assets/real-assets.js") == pack, "APK real asset bundle differs from downloaded pack"
@@ -215,13 +217,13 @@ jobs:
           print("PASS: Three.js and real assets in APK", len(runtime), len(pack), "bytes")
           PYAPK
       - name: Verify all embedded neural recordings inside APK
-        run: python tools/generate-neural-commentary.py --apk app/build/outputs/apk/debug/app-debug.apk
-      - name: Verify native package identity and debug signature
+        run: python tools/generate-neural-commentary.py --apk app/build/outputs/apk/release/app-release-unsigned.apk
+      - name: Check unsigned release identity and alignment
         run: |
           set -euo pipefail
           tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
-          apk=app/build/outputs/apk/debug/app-debug.apk
-          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          "$tools/zipalign" -c 4 "$apk"
           "$tools/aapt" dump badging "$apk" > apk-badging.txt
           head -n 1 apk-badging.txt
           grep -q "name='com.privategolf.r10range'" apk-badging.txt
@@ -230,14 +232,34 @@ jobs:
           grep -q "versionCode='$expected_code'" apk-badging.txt
           expected_version=$(node -p "require('./package.json').version")
           grep -Fq "versionName='$expected_version-alpha'" apk-badging.txt
-          sha256sum "$apk" | tee apk-sha256.txt
+          if grep -q '^application-debuggable' apk-badging.txt; then exit 1; fi
+          mkdir candidate
+          cp "$apk" candidate/
+          (cd candidate && sha256sum app-release-unsigned.apk > SHA256SUMS)
+      - name: Assemble earlier version for update test
+        run: |
+          set -euo pipefail
+          gradle --no-daemon --max-workers=2 -PupdateProbe assembleRelease
+          cp app/build/outputs/apk/release/app-release-unsigned.apk probe.apk
+      - name: Enable hardware acceleration for isolated test device
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify upgrade on Android 14 using disposable keys
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          disable-animations: true
+          script: bash signing/probe.sh
       - uses: actions/upload-artifact@v4
         id: apk_upload
         with:
-          name: R10-Private-Range-APK
-          path: |
-            r10-build/app/build/outputs/apk/debug/app-debug.apk
-            r10-build/apk-sha256.txt
+          name: Unsigned-build-input
+          retention-days: 14
+          path: r10-build/candidate/
           if-no-files-found: error
       - name: Upload a small sample of the actual generated commentators
         uses: actions/upload-artifact@v4
@@ -249,7 +271,7 @@ jobs:
             r10-build/app/src/main/assets/commentary/quiet-00.mp3
             r10-build/app/src/main/assets/commentary/coach_open-00.mp3
           if-no-files-found: error
-      - name: Test offline voice playback and actual Three.js WebGL rendering (after verified APK upload)
+      - name: Test offline voice playback and actual Three.js WebGL rendering
         run: |
           npx playwright install --with-deps chromium
           node tests/offline-audio-browser.cjs
@@ -277,4 +299,54 @@ jobs:
           path: r10-build/visual-review-v066/
           if-no-files-found: warn
 
-# END OF COMPLETE WORKFLOW - R10 v0.66.2 build fix
+  sign:
+    needs: build
+    if: github.ref == 'refs/heads/codex/precision-golf' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: signing
+      - name: Check signing enrollment
+        id: enrollment
+        run: |
+          if test -f signing/public-key.sha256; then
+            grep -Ex '[0-9a-f]{64}' signing/public-key.sha256
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Local signing mode. Only the unsigned candidate is available."
+            echo "### Signing setup required. No installable release was produced." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: steps.enrollment.outputs.ready == 'true'
+        with:
+          name: Unsigned-build-input
+          path: input
+      - name: Sign on a fresh runner and check the pinned identity
+        if: steps.enrollment.outputs.ready == 'true'
+        env:
+          R10_SIGNING_KEY: ${{ secrets.R10_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          key="$R10_SIGNING_KEY"
+          unset R10_SIGNING_KEY
+          test -n "$key" || { echo "::error::Missing R10_SIGNING_KEY. Restore the original backup."; exit 1; }
+          export PATH="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1):$PATH"
+          (cd input && sha256sum -c SHA256SUMS)
+          mkdir deliver
+          apk=deliver/Private-Range.apk
+          printf '%s' "$key" | bash signing/sign.sh input/app-release-unsigned.apk "$apk" signing/public-key.sha256
+          unset key
+          zipalign -c 4 "$apk"
+          aapt dump badging "$apk" > identity.txt
+          grep "^package: name='com.privategolf.r10range'" identity.txt
+          if grep -q '^application-debuggable' identity.txt; then exit 1; fi
+          apksigner verify --print-certs "$apk" | tee deliver/certificate.txt
+          (cd deliver && sha256sum Private-Range.apk > apk-sha256.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: steps.enrollment.outputs.ready == 'true'
+        with:
+          name: R10-Private-Range-APK
+          path: deliver/
+          if-no-files-found: error

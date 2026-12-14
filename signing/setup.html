@@ -1,0 +1,88 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Private Range · Android key setup</title>
+<style>
+*{box-sizing:border-box}body{max-width:660px;margin:6vh auto;padding:0 20px;background:#0b211f;color:#f6faf3;font:16px/1.5 system-ui}h1{line-height:1.15}strong,a{color:#d7ff98}div{background:#193431;border-radius:16px;padding:20px;margin:16px 0}button,input{border-radius:8px;padding:12px;border:0;font:inherit;margin:5px 0;width:100%}button{background:#d7ff98;color:#10271d;font-weight:bold;cursor:pointer}button:disabled{opacity:.5}code{overflow-wrap:anywhere;user-select:all}output{color:#effcba}input[type=checkbox]{width:auto}small{display:block;color:#b8cfc9}
+</style>
+<strong>PRIVATE RANGE &nbsp; / &nbsp; ANDROID</strong>
+<h1>Keep the same signing key</h1>
+<p>Run this file locally on your own computer. It works offline. Use it once and keep the encrypted backup and its password separately. If a key already exists, restore it below.</p>
+<div id="setup">
+<label>Backup password (at least 16 characters)<input type="password" id="pass" autocomplete="new-password"></label>
+<label>Repeat for a new key<input type="password" id="confirmPass" autocomplete="new-password"></label>
+<button id="create">Generate key and save encrypted backup</button>
+<details><summary>Restore an existing backup</summary>
+<label>Choose your saved backup and enter the original password above<input type="file" id="backup"></label>
+<button id="restore">Unlock backup</button></details>
+</div>
+<output id="statusBox" role="status"></output>
+<section hidden id="finish">
+<div><strong>1 &nbsp; Store the secret in GitHub</strong>
+<p>Open <a href="https://github.com/SFrohnen/Golf-Simulator/settings/secrets/actions/new" target="_blank" rel="noopener noreferrer">New repository secret</a>. Use the name <code>R10_SIGNING_KEY</code>.</p>
+<button id="copy">Copy private key for GitHub</button>
+<small>Paste only into the GitHub secret field and select Add secret. Do not send the key in chat. Clear clipboard history afterward.</small>
+<button id="save">Save encrypted backup again</button></div>
+<div><strong>2 &nbsp; Share only this public fingerprint</strong>
+<p>Send this 64-character value to Codex to lock the build to your key. Copying it replaces the private key on the clipboard.</p>
+<code id="fingerprint"></code><button id="publicCopy">Copy public fingerprint</button></div>
+<p>Close this tab when finished. No local browser storage is used.</p>
+</section>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const msg=text=>el('statusBox').textContent=text;
+const b64=data=>btoa(String.fromCharCode(...new Uint8Array(data)));
+const bytes=text=>Uint8Array.from(atob(text),v=>v.charCodeAt(0));
+const algo={name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'};
+async function protect(password,salt){
+ const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey']);
+ return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function run(restore){
+ const password=el('pass').value;
+ if(location.protocol!=='file:')return msg('Download the HTML file and open it locally first.');
+ if(!password||(!restore&&(password.length<16||password!==el('confirmPass').value)))return msg('Check the password length and confirmation.');
+ el('create').disabled=el('restore').disabled=true;
+ try{
+  msg('Preparing your signing key…');
+  let raw,record,key;
+  if(restore){
+   const f=el('backup').files[0];
+   if(!f||f.size>16000)throw Error();
+   record=JSON.parse(await f.text());
+   if(record.format!=='PrivateRange-v1')throw Error();
+   raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(record.iv)},await protect(password,bytes(record.salt)),bytes(record.data));
+   key=await crypto.subtle.importKey('pkcs8',raw,algo,true,['sign']);
+  }else{
+   const keys=await crypto.subtle.generateKey({...algo,modulusLength:3072,publicExponent:new Uint8Array([1,0,1])},true,['sign','verify']);
+   key=keys.privateKey;
+   raw=await crypto.subtle.exportKey('pkcs8',key);
+   const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+   const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},await protect(password,salt),raw);
+   record={format:'PrivateRange-v1',salt:b64(salt),iv:b64(iv),data:b64(data)};
+  }
+  const {n,e,kty}=await crypto.subtle.exportKey('jwk',key);
+  const pub=await crypto.subtle.importKey('jwk',{n,e,kty},algo,true,['verify']);
+  const digest=await crypto.subtle.digest('SHA-256',await crypto.subtle.exportKey('spki',pub));
+  const pin=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+  el('fingerprint').textContent=pin;
+  el('save').onclick=()=>{
+   const a=document.createElement('a');
+   a.href=URL.createObjectURL(new Blob([JSON.stringify(record)],{type:'application/json'}));
+   a.download='PrivateRange-'+pin.slice(0,12)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+  };
+  async function copy(value,success){
+   try{await navigator.clipboard.writeText(value);msg(success)}
+   catch{msg('Clipboard blocked. Allow clipboard access in Chrome or Edge and retry.')}
+  }
+  el('copy').onclick=()=>copy(b64(raw),'Private key copied. Paste only in the GitHub secret field.');
+  el('publicCopy').onclick=()=>copy(pin,'Public fingerprint copied. Safe to share.');
+  el('pass').value=el('confirmPass').value='';
+  el('setup').hidden=true;el('finish').hidden=false;
+  if(!restore)el('save').click();
+  msg(restore?'Backup unlocked.':'Check that the encrypted backup downloaded before continuing.');
+ }catch{el('create').disabled=el('restore').disabled=false;msg('Could not prepare key. Check your password, file and browser support.')}
+}
+el('create').onclick=()=>run(false);el('restore').onclick=()=>run(true);
+</script></html>
