@@ -143,6 +143,58 @@ def portrait(pro):
             oval('Shades','shade',(i*.037,1.589,.116),(.038,.021,.009),10,'face')
         box('Bridge','metal',0,1.596,.12,.016,.003,.003,'face')
 
+def shirt():
+    # A shared edge loop around each armhole joins sleeve, shoulder and torso.
+    rows=[(.938,.155,.112),(.972,.171,.12),(1.013,.181,.126),
+          (1.07,.166,.122),(1.142,.177,.121),(1.20,.196,.134),
+          (1.245,.203,.138),(1.29,.21,.139),(1.33,.217,.132),
+          (1.373,.218,.115),(1.402,.191,.092),(1.423,.124,.083),(1.434,.075,.069)]
+    N=32
+    vs=[];fs=[];blend=[]
+    for j,(y,w,d) in enumerate(rows):
+        for i in range(N):
+            a=2*pi*i/N
+            x=w*cos(a)
+            ripple=.0035*sin(9*a+15*y)+.002*math.cos(17*a+29*y)
+            bust=.013*max(0,sin(a))**2*math.exp(-((y-1.29)/.085)**2)
+            vs.append((x,y,(d+ripple)*sin(a)+bust))
+            blend.append(0)
+            if j and not (7<=j<=10 and (i+3)%16<6):
+                u=(j-1)*N+i;v=(j-1)*N+(i+1)%N
+                fs.append((u,u+N,v+N,v))
+    for side in (-1,1):
+        center=0 if side==1 else 16
+        def at(j,i):return j*N+(center+side*i)%N
+        seam=([at(6,i) for i in range(-3,3)]+[at(j,3) for j in range(6,10)]+
+              [at(10,i) for i in range(3,-3,-1)]+[at(j,-3) for j in range(10,6,-1)])
+        for y,c,w,d,weight in [(1.346,.222,.064,.082,.38),(1.303,.232,.073,.085,.7),
+              (1.257,.226,.076,.084,.94),(1.211,.218,.073,.078,1),
+              (1.176,.208,.072,.076,1),(1.165,.206,.071,.075,1),(1.16,.205,.068,.071,1)]:
+            nxt=[]
+            for i in range(20):
+                a=pi-(i-3)*pi/10
+                nxt.append(len(vs))
+                vs.append((side*(c+w*cos(a)),y+(.062 if weight<.5 else .026 if weight<.9 else .005)*cos(a),d*sin(a)))
+                blend.append(side*weight)
+            for i in range(20):
+                face=(seam[i-1],seam[i],nxt[i],nxt[i-1])
+                fs.append(face if side==-1 else face[::-1])
+            seam=nxt
+    obj=new('Performance shirt','polo',vs,fs,'body')
+    for s in (-1,1):
+        group=obj.vertex_groups.new(name='sleeve'+str(s))
+        for i,w in enumerate(blend):group.add([i],max(0,w*s),'REPLACE')
+    mod=obj.modifiers.new('Shoulder continuity','SUBSURF')
+    mod.levels=1
+    bpy.context.view_layer.objects.active=obj
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    for v in obj.data.vertices:
+        x,d,y=v.co
+        f=math.exp(-((y-1.035)/.084)**2)
+        v.co.y+=f*(.005*sin(142*y+18*x+1.5*sin(24*x))+.002*cos(264*y-40*x))
+    obj.data.update()
+
+
 def body(role):
     pro=role=='Golfer';bag=role=='Caddie';fan=role=='Spectator'
     N=6 if fan else 25 if closeup else 16 if pro else 12
@@ -165,8 +217,7 @@ def body(role):
                 if part=='leg':
                     rows=rows[:-1]+[(1,.074,.078),(1.095,.071,.074),(1.30,.073,.075),
                          (1.68,.056,.063),(1.89,.058,.068),(1.96,.063,.071),(2,.06,.065)]
-                if part=='upper' and tag=='polo':
-                    rows=[(-.18,.06,.065),(.14,.08,.083),(.48,.074,.076),(.60,.071,.074)]
+                if part=='upper' and tag in ('polo','trim'):return
                 if part=='upper' and tag=='skin':
                     rows=[(.38,.063,.064),(.67,.058,.061),(.91,.049,.049),(1,.049,.047),
                           (1.10,.05,.05),(1.29,.055,.05),(1.75,.035,.038),(1.951,.031,.034)]
@@ -184,6 +235,27 @@ def body(role):
         limb('upper','skin',[(.54,.058,.06),(1.07,.046,.048)])
         limb('lower','skin',[(-.07,.048,.046),(.29,.055,.05),(.89,.031,.034)])
         glove='white' if pro and side<0 else 'skin'
+        if closeup:
+            # Finger arcs curl around the common grip axis in hand-local space.
+            palm='grip'+k
+            profile('Metacarpals',glove,[(-.043,.022,.018,.024),(-.032,.03,.021,.022),
+                (.002,.034,.023,.024),(.032,.026,.018,.022)],12,palm)
+            for finger in range(4):
+                y=(finger-1.5)*.017
+                pts=[];fs=[]
+                for j in range(9):
+                    a=-.32+j*.53
+                    radius=.0094-.002*(j/8)**4
+                    for i in range(8):
+                        t=i*pi/4;r=.021+radius*cos(t)
+                        pts.append((side*r*cos(a),y+radius*sin(t),r*sin(a)))
+                        if j:
+                            u=(j-1)*8+i;v=(j-1)*8+(i+1)%8
+                            fs.append((u,u+8,v+8,v))
+                fs.append(tuple(range(64,72)))
+                new('Curled digit',glove,pts,fs,palm)
+            oval('Opposing digit',glove,(-side*.019,.022,.016),(.013,.029,.012),10,palm)
+            continue
         if fan:
             limb('lower','skin',[(.84,.035,.035),(1.01,.044,.04),(1.16,.037,.036),(1.21,.021,.022)])
         else:
@@ -200,19 +272,20 @@ def body(role):
     profile('Seat','pants',[(.79,.139,.105,0),(.86,.179,.126,0),(.954,.158,.115,0)],N,'root')
     profile('Belt','leather',[(.919,.167,.121,0),(.956,.162,.12,0)],N,'root')
     box('Buckle','metal',0,.937,.122,.042,.018,.009)
-    if not bag:profile('Tailored polo','polo',[(.94,.16,.12,0),(.99,.171,.132,.003),(1.11,.16,.124,0),(1.26,.205,.135,.006),(1.35,.227,.122,0),(1.39,.18,.10,0),(1.435,.079,.075,0)],N)
+    if closeup:shirt()
+    elif not bag:profile('Tailored polo','polo',[(.94,.16,.12,0),(.99,.171,.132,.003),(1.11,.16,.124,0),(1.26,.205,.135,.006),(1.35,.227,.122,0),(1.39,.18,.10,0),(1.435,.079,.075,0)],N)
     profile('Neck','skin',[(1.39,.07,.07,0),(1.532,.056,.063,.01)],N)
     profile('Collar','trim',[(1.389,.106,.096,0),(1.442,.077,.074,0)],N)
     if pro:
-        box('Placket','trim',0,1.342,.126,.016,.06,.01,'body')
-        for j in range(2):box('Button','white',0,1.365-j*.033,.139,.006,.006,.006,'body')
+        box('Placket','trim',0,1.342,.131,.013,.047,.01,'body')
+        for j in range(2):box('Button','white',0,1.356-j*.029,.136+j*.011,.004,.004,.004,'body')
     if pro:
         for side in (-1,1):
             new('Folded collar','trim',[(.015*side,1.397,.103),(.077*side,1.443,.019),(.125*side,1.386,.079),(.07*side,1.338,.128)],[(0,1,2),(2,3,0)],'body')
             box('Belt keeper','pants',side*.113,.935,.094,.012,.032,.012)
-        for y,rx,rz in [(1.26,.207,.138),(1.28,.211,.136),(1.30,.216,.134)]:
+        for y,rx,rz in [] if closeup else [(1.26,.207,.138),(1.28,.211,.136),(1.30,.216,.134)]:
             profile('Piqué stripe','trim',[(y,rx,rz,.006),(y+.006,rx+.001,rz,.006)],16)
-        oval('Shirt crest','white',(-.089,1.33,.12),(.014,.012,.004),8,'body')
+        oval('Shirt crest','white',(-.089,1.33,.13),(.014,.012,.004),8,'body')
     if bag:
         profile('Course bib','bib',[(.942,.165,.128,0),(.99,.18,.141,.003),(1.15,.184,.146,.003),(1.28,.215,.149,.003),(1.345,.224,.128,0),(1.39,.18,.103,0),(1.425,.083,.074,0)],16)
         profile('Bib band','trim',[(1.225,.211,.152,.003),(1.27,.222,.154,.003)],16)
@@ -287,6 +360,28 @@ def refine():
             obj.rotation_quaternion=axis.to_track_quat('Z','Y')
             obj.scale.z=axis.length/2
 
+def bake():
+    # Offline tangent normals, roughness and albedo modulation. Two tiled
+    # channels per surface are packed into a 256-square four-material atlas.
+    import numpy as np,base64
+    rng=np.random.default_rng(64)
+    y,x=np.mgrid[:128,:128]
+    atlas=np.empty((256,256,4),dtype=np.uint8)
+    for i,rough in enumerate((.52,.83,.76,.39)):
+        grain=rng.standard_normal(x.shape)
+        pores=sum(np.roll(grain,j,axis=k) for j in (-1,1) for k in (0,1))*.25
+        if i==0:h=.085*pores+.034*grain
+        if i==1:h=.13*np.sin(x*pi/2)*np.cos(y*pi/3.2)+.045*grain
+        if i==2:h=.082*np.sin((x+y)*pi/2)+.04*pores
+        if i==3:h=.052*pores+.035*grain
+        du,dv=[np.roll(h,1,k)-np.roll(h,-1,k) for k in (1,0)]
+        length=np.sqrt(1+du*du+dv*dv)
+        packed=np.stack([.5+.5*du/length,.5+.5*dv/length,rough+.045*pores,.94+h*.38],axis=-1)
+        a,b=i//2*128,i%2*128
+        atlas[a:a+128,b:b+128]=np.rint(np.clip(packed,0,1)*255)
+    return base64.b64encode(atlas.tobytes()).decode('ascii')
+
+
 def export():
     result={}
     for i,role in enumerate(['Golfer','Caddie','Spectator','GolferHigh']):
@@ -304,12 +399,15 @@ def export():
             mesh.calc_loop_triangles()
             points=[[round(v.co.x*1000),round(v.co.z*1000),round(-v.co.y*1000)] for v in mesh.vertices]
             record=[obj['joint'],obj['fabric'],points,[list(t.vertices) for t in mesh.loop_triangles]]
-            if obj.vertex_groups:
+            if obj.name.startswith('Performance shirt'):
+                l,r=obj.vertex_groups
+                record.append(['sleeves',[round((sum(g.weight*(1 if g.group==1 else -1) for g in v.groups))*255) for v in mesh.vertices]])
+            elif obj.vertex_groups:
                 child=obj.vertex_groups[1]
                 record.append([child.name,[round(child.weight(v.index)*255) for v in mesh.vertices]])
             data.append(record)
         result[role]=data
         print(role,sum(len(t[3]) for t in data),'triangles')
-    (A/'players-blender.js').write_text('globalThis.RangeCast='+json.dumps(dict(colors=palette,models=result),separators=(',',':'))+';\n')
+    (A/'players-blender.js').write_text('globalThis.RangeCast='+json.dumps(dict(colors=palette,models=result,atlas=bake()),separators=(',',':'))+';\n')
     bpy.ops.wm.save_as_mainfile(filepath=str(out/'Private-Range.blend'),compress=True)
 export()

@@ -11,16 +11,8 @@ for(let i=0;i<=112;i++){
  const a=g.cast[0];
  rig??=RangePlayers.createSkin(T,a);rig.pose(a);geom=rig.mesh.geometry;
  if(!i){
-  let base=0;
-  for(const [joint,tag,verts,tris,w] of parts){
-   layers.push([tris.length,tag]);
-   for(let j=base;j<base+verts.length;j++){
-    const attr=geom.attributes.skinIndex;
-    names[attr.getX(j)]??=joint==='body'?'spine.'+attr.getX(j):joint;
-    if(w)names[attr.getY(j)]??=w[0]
-   }
-   base+=verts.length;
-  }
+  names.push(...rig.mesh.skeleton.bones.map(b=>b.name));
+  for(const [,tag,,tris] of parts)layers.push([tris.length,tag]);
  }
  const samples=[];
  for(let j=0;j<geom.attributes.position.count;j+=43){

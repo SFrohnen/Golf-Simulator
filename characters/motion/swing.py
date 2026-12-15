@@ -15,7 +15,7 @@ def mat(name,c,r=.74):
  m=bpy.data.materials.new(name);m.diffuse_color=(*c,1);m.use_nodes=True
  sh=m.node_tree.nodes.get('Principled BSDF');sh.inputs['Base Color'].default_value=m.diffuse_color;sh.inputs['Roughness'].default_value=r
  return m
-mesh=bpy.data.meshes.new('High • 27,264 triangles');obj=link(bpy.data.objects.new('Private Range • Iron',mesh))
+mesh=bpy.data.meshes.new('High • 27,056 triangles');obj=link(bpy.data.objects.new('Private Range • Iron',mesh))
 mesh.from_pydata([xyz(v) for v in triples(d['position'])],[],triples(d['index']));mesh.update()
 colors=mesh.color_attributes.new(name='Surface',type='FLOAT_COLOR',domain='POINT')
 for v,c in zip(colors.data,triples(d['color'])):v.color=(*c,1)
@@ -33,10 +33,11 @@ for count,tag in d['layers']:
 arm=bpy.data.armatures.new('Simulator joints');rig=link(bpy.data.objects.new('Swing • 60 Hz',arm))
 bpy.context.view_layer.objects.active=rig;rig.select_set(True);bpy.ops.object.mode_set(mode='EDIT')
 names=[n or 'spine.'+str(i) for i,n in enumerate(d['names'])]
+spineStart=next(i for i,n in enumerate(names) if n.startswith("spine."))
 for i,n in enumerate(names):
  bone=arm.edit_bones.new(n)
- h=1.47 if n=='face' else .94+(i-11)*.37/6 if n.startswith('spine') else .94 if n=='root' else .36 if n.startswith(('lower','calf')) else .05 if n.startswith('foot') else 0
- bone.head=(0,0,h);bone.tail=(0,0,h+(.30 if i<10 and 'foot' not in n else .055))
+ h=1.47 if n=='face' else .94+(i-spineStart)*.37/6 if n.startswith('spine') else .94 if n=='root' else .36 if n.startswith(('lower','calf')) else .05 if n.startswith('foot') else 0
+ bone.head=(0,0,h);bone.tail=(0,0,h+(.30 if n.startswith(("upper","lower","leg","calf")) else .055))
 bpy.ops.object.mode_set(mode='OBJECT');arm.display_type='STICK'
 groups=[obj.vertex_groups.new(name=n) for n in names]
 for j,(idx,w) in enumerate(zip(d['skinIndex'],d['skinWeight'])):

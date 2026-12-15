@@ -1,6 +1,6 @@
-> **Blender character build · v0.78.1-alpha**
+> **Blender character build · v0.79.0-alpha**
 >
-> The [build workflow](.github/workflows/android-apk.yml) extracts [r10-source.zip](r10-source.zip). See [character replay and build notes](RELEASE-v0.78.1.md). The loose root files and notes below document the legacy prototype.
+> The [build workflow](.github/workflows/android-apk.yml) extracts [r10-source.zip](r10-source.zip). See [character replay and build notes](RELEASE-v0.79.0.md). The loose root files and notes below document the legacy prototype.
 > [Animated Blender swing and rebuild instructions](characters/motion/README.md)
 > [Local and automated signing instructions](signing/README.md)
 
