@@ -3,7 +3,7 @@ The original CC0 declarations and copyright notices are preserved in each source
 https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj
 https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data/targets/macrodetails
 https://creativecommons.org/publicdomain/zero/1.0/
-The clothing, equipment and runtime rig were created for Private Range.
+The swing rig and golf equipment were created for Private Range. See below for clothing sources.
 
 Golf motion adapted from Carnegie Mellon Graphics Lab, subject 64, trial 01.
 The data used in this project was obtained from mocap.cs.cmu.edu.
@@ -11,3 +11,13 @@ The database was created with funding from NSF EIA-0196217.
 http://mocap.cs.cmu.edu/faqs.php permits copying, modification and redistribution.
 MotionBuilder BVH conversion by Bruce Hahne (cgspeed.com).
 https://github.com/una-dinosauria/cmu-mocap/blob/master/data/064/64_01.bvh
+
+High player v0.81 uses modified CC0 MakeHuman assets, fitted and retargeted.
+The anatomical face and arms use the hm08 mesh and adult macro target above.
+Skin from young_caucasian_male, shoes05 and trousers from male_casualsuit01
+by MakeHuman (2020 Data Collection AB, Joel Palmius and Jonas Hauquier).
+https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html
+Polo t-shirt by Namuhekam (CC0), modified from the shirts01 pack.
+https://static.makehumancommunity.org/assets/assetpacks/shirts01.html
+http://www.makehumancommunity.org/node/2909
+All four surfaces were rebaked and recolored for mobile.

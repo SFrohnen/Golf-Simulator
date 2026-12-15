@@ -15,17 +15,39 @@ def mat(name,c,r=.74):
  m=bpy.data.materials.new(name);m.diffuse_color=(*c,1);m.use_nodes=True
  sh=m.node_tree.nodes.get('Principled BSDF');sh.inputs['Base Color'].default_value=m.diffuse_color;sh.inputs['Roughness'].default_value=r
  return m
-mesh=bpy.data.meshes.new('High • 27,056 triangles');obj=link(bpy.data.objects.new('Private Range • Iron',mesh))
+mesh=bpy.data.meshes.new(f"High • {len(d['index'])//3:,} triangles");obj=link(bpy.data.objects.new('Private Range • Iron',mesh))
 mesh.from_pydata([xyz(v) for v in triples(d['position'])],[],triples(d['index']));mesh.update()
 colors=mesh.color_attributes.new(name='Surface',type='FLOAT_COLOR',domain='POINT')
 for v,c in zip(colors.data,triples(d['color'])):v.color=(*c,1)
+# Use the actual mobile UVs. Embed the three baked maps for portable playback.
+import base64,tempfile
+atlas={}
+with tempfile.TemporaryDirectory() as folder:
+ for key,encoded in d['atlas'].items():
+  path=Path(folder)/(key+'.jpg')
+  path.write_bytes(base64.b64decode(encoded))
+  image=bpy.data.images.load(str(path))
+  if key!='map':image.colorspace_settings.name='Non-Color'
+  image.pack();atlas[key]=image
+uv=mesh.uv_layers.new(name='Tour')
+for loop in mesh.loops:
+ i=loop.vertex_index*2
+ uv.data[loop.index].uv=d['uv'][i:i+2]
 tags={};start=0
 for count,tag in d['layers']:
  if tag not in tags:
   c=colors.data[mesh.polygons[start].vertices[0]].color
   m=mat(tag,c[:3],.47 if tag=='skin' else .75)
   n=m.node_tree.nodes.new('ShaderNodeVertexColor');n.layer_name='Surface'
-  m.node_tree.links.new(n.outputs['Color'],m.node_tree.nodes.get('Principled BSDF').inputs['Base Color'])
+  nodes=m.node_tree.nodes;link_nodes=m.node_tree.links.new
+  shader=nodes.get('Principled BSDF')
+  mix=nodes.new('ShaderNodeMixRGB');mix.blend_type='MULTIPLY';mix.inputs[0].default_value=1
+  normal=nodes.new('ShaderNodeNormalMap')
+  link_nodes(n.outputs['Color'],mix.inputs[1]);link_nodes(mix.outputs[0],shader.inputs['Base Color'])
+  link_nodes(normal.outputs[0],shader.inputs['Normal'])
+  for key,tex in atlas.items():
+   im=nodes.new('ShaderNodeTexImage');im.image=tex
+   link_nodes(im.outputs['Color'],{'map':mix.inputs[2],'normalMap':normal.inputs['Color'],'roughnessMap':shader.inputs['Roughness']}[key])
   tags[tag]=len(mesh.materials);mesh.materials.append(m)
  for i in range(start,start+count):
   p=mesh.polygons[i];p.material_index=tags[tag];p.use_smooth=True

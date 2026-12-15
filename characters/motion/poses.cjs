@@ -21,7 +21,7 @@ for(let i=0;i<=112;i++){
  }
  frames.push({bones:rig.mesh.skeleton.bones.map(b=>b.matrixWorld.toArray()),samples,pose})
 }
-const data={frames,names,layers,index:Array.from(geom.index.array)};
-for(const k of ['skinIndex','skinWeight','position','color'])data[k]=Array.from(geom.attributes[k].array);
+const data={atlas:RangeCast.atlas,frames,names,layers,index:Array.from(geom.index.array)};
+for(const k of ['skinIndex','skinWeight','position','color','uv'])data[k]=Array.from(geom.attributes[k].array);
 console.log(names);
 fs.writeFileSync(__dirname+'/poses.json',JSON.stringify(data))

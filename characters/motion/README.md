@@ -2,7 +2,7 @@
 
 Download [Private-Range-Swing.blend](Private-Range-Swing.blend) and open it in Blender 4.3.2. Press Space to play. The 60 Hz timeline marks address at frame 1, the top at 56, impact at 76 and the finish at 113. Orbit with the middle mouse button. Enable viewport overlays to display the bones. The armature has independent, baked transforms. Select it in Pose Mode to examine the joints in the Action Editor.
 
-The 27,056-triangle player uses the simulator's High mesh and vertex weights. The club is a simple reference aligned to the grip and club head. The ball disappears after impact. Studio lights, Cycles materials and the floor are for inspection. Use the Android replay to judge the on-course appearance. This is a retargeted CMU 64_01 demonstration with a separately animated club, with no tracking of the person using the R10.
+The 28,958-triangle player uses the simulator's High mesh and vertex weights. The club is a simple reference aligned to the grip and club head. The ball disappears after impact. Studio lights, Cycles materials and the floor are for inspection. Use the Android replay to judge the on-course appearance. This is a retargeted CMU 64_01 demonstration with a separately animated club, with no tracking of the person using the R10.
 
 ## Rebuild from the game
 
