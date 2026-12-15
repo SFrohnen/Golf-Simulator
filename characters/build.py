@@ -126,10 +126,11 @@ def portrait(pro):
         oval('Brow','hair',(x,1.611,.101),(.021,.003,.003),10,'face')
         if not closeup:oval('Sideburn','hair',(side*.076,1.611,.04),(.005,.024,.021),8,'face')
     if not closeup:oval('Lips','mouth',(0,1.517,.117),(.023,.003,.002),10,'face')
-    profile('Short hair','hair',[(1.513,.051,.041,-.028),(1.57,.075,.061,-.018),(1.622,.084,.085,-.002),(1.674,.084,.097,.012)],14,'face')
+    if not closeup:profile('Short hair','hair',[(1.513,.051,.041,-.028),(1.57,.075,.061,-.018),(1.622,.084,.085,-.002),(1.674,.084,.097,.012)],14,'face')
     if not pro:oval('Tied hair','hair',(0,1.526,-.088),(.047,.105,.035),10,'face')
     # Six-panel cap with a curved bill.
     profile('Fitted cap','cap',[(1.631,.091,.111,.011),(1.66,.094,.116,.012),(1.699,.087,.107,.008),(1.728,.065,.078,.007),(1.743,.03,.044,.007)],18,'face')
+    if closeup:profile('Hat liner','cap',[(1.629,.091,.111,.011),(1.646,.093,.114,.011),(1.657,.09,.111,.011)],32,'face')
     profile('Band','trim',[(1.63,.092,.113,.011),(1.64,.094,.115,.011)],18,'face')
     pts=[];fs=[]
     for j in range(13):
@@ -151,19 +152,23 @@ def portrait(pro):
         bpy.ops.object.modifier_apply(modifier=mod.name)
         oval('Crown button','cap',(0,1.743,.006),(.009,.005,.009),8,'face')
         for side in (-1,1):
-            # Layered temple and nape locks under the cap band.
-            for j in range(10):
-                a=.95+j*.222
-                x=.079*side*sin(a);z=.008+.097*cos(a)
-                y=1.594-.016*min(1,j/6)+.003*cos(j*4)
-                pts=[(x*.956,y+.011,z),(x*1.04,y-.009,z-.01),(x*1.08,1.637,z-.018),(x,1.637,z+.011)]
-                new('Temple lock','hair',pts,[(0,1,2,3)],'face')
+            # A continuous tapered hairline at the temples and nape.
+            pts=[];fs=[]
+            for j in range(21):
+                a=.94+j*(pi-.94)/20
+                low=1.594-.06*clamp((a-1.56)/1.45)+.002*cos(5*j)
+                for h,rx,rz in [(low,.078,.09),(low+.021,.084,.109),(1.647,.086,.111)]:
+                    pts.append((side*rx*sin(a),h,.008+rz*cos(a)))
+                if j:
+                    i=3*j
+                    for k in (0,1):fs.append((i+k-3,i+k-2,i+k+1,i+k))
+            new('Temple and nape','hair',pts,fs,'face')
             for j in range(2):
                 oval('Cap eyelet','trim',(side*(.067+.018*j),1.682,.083-.038*j),(.003,.003,.003),6,'face')
         for j in range(2):
             # Two narrow embroidered chevrons, no sponsor mark.
             h=1.674+.008*j
-            new('Peak stitching','white',[(-.012,h-.006,.126),(0,h+.004,.128),(.012,h-.006,.126),(.012,h-.002,.126),(0,h+.008,.128),(-.012,h-.002,.126)],[(0,1,4,5),(1,2,3,4)],'face')
+            new('Peak stitching','white',[(-.012,h-.006,.123),(0,h+.004,.122),(.012,h-.006,.123),(.012,h-.002,.122),(0,h+.008,.121),(-.012,h-.002,.122)],[(0,1,4,5),(1,2,3,4)],'face')
     else:box('Embroidered badge','trim',0,1.678,.125,.015,.013,.004,'face')
     if not pro:
         for i in (-1,1):
@@ -215,11 +220,27 @@ def high_player():
     human=read_obj('base.obj',True)
     def face(v):
         x,y,z=v
-        if abs(x)>1.02 or y<6.78 or y>8.93:return
+        # One continuous surface from the collar through the jaw.
+        if abs(x)>1.17 or y<5.84 or y>8.59:return
         x*=.105;y=1.596+(y-8.216)*.105;z=.085+(z-1.304)*.106
-        k=1-clamp((1.493-y)/.038)*max(0,1-.039/max(.001,math.hypot(x,z-.012)))
-        return x*k,y,.012+(z-.012)*k
-    fit('Portrait','skin','face',human,0,face,8300)
+        base=clamp((1.512-y)/.07)
+        z+=.024*base
+        # Round the lower cross-section and flare gently into the collar.
+        weight=base*base*(3-2*base)
+        r=max(.001,math.hypot(x,z))
+        collar=clamp((1.454-y)/.073)
+        width=.044+collar*.026
+        depth=.046+collar*.015
+        return x*(1-weight+weight*width/r),y-clamp((1.463-y)/.022)*max(0,r-.069)*.82,z*(1-weight+weight*depth/r)+.007*weight
+    head=fit('Portrait','skin','face',human,0,face,8670)
+    # Pin the neckline to the shoulder frame. The chin follows the face.
+    skull=head.vertex_groups.new(name='face')
+    base=head.vertex_groups.new(name='neckBase')
+    for v in head.data.vertices:
+        f=clamp((1.518-v.co.z-max(0,-v.co.y-.032)*.82)/.116)
+        w=f*f*(3-2*f)
+        skull.add([v.index],1-w,'REPLACE')
+        base.add([v.index],w,'REPLACE')
     shoes=read_obj('shoes05.obj')
     for side in (-1,1):
         key=str(side)
@@ -391,7 +412,9 @@ def body(role):
     box('Buckle','metal',0,.937,.134 if closeup else .122,.034 if closeup else .042,.018,.009)
     if closeup:high_player()
     elif not bag:profile('Tailored polo','polo',[(.94,.16,.12,0),(.99,.171,.132,.003),(1.11,.16,.124,0),(1.26,.205,.135,.006),(1.35,.227,.122,0),(1.39,.18,.10,0),(1.435,.079,.075,0)],N)
-    profile('Neck','skin',[(1.39,.07,.07,0),(1.532,.056,.063,.01)],N)
+    if pro and not closeup:
+        profile('Tapered neck','skin',[(1.365,.068,.064,0),(1.41,.054,.052,0),(1.449,.044,.043,.004),(1.472,.036,.034,.005),(1.485,.028,.027,.005)],N)
+    elif not closeup:profile('Neck','skin',[(1.39,.07,.07,0),(1.532,.056,.063,.01)],N)
     if not closeup:profile('Collar','trim',[(1.389,.106,.096,0),(1.442,.077,.074,0)],N)
     if pro and not closeup:
         box('Placket','trim',0,1.342,.131,.013,.047,.01,'body')
