@@ -127,7 +127,7 @@ jobs:
           if expected_missing: print("WARNING: optional asset fallback:", sorted(expected_missing))
           PYASSETS
       - name: Test Three.js geometry adapter
-        run: node tests/players.test.js && node tests/three-scene.test.js
+        run: node tests/venues.test.js && node tests/players.test.js && node tests/three-scene.test.js
       - name: Test flight engine
         run: node tests/flight.test.js
       - name: Simulate 1,000 deterministic shots
@@ -226,7 +226,9 @@ jobs:
           pack = Path("app/src/main/assets/real-assets.js").read_bytes()
           assert len(pack) > 100000, "Real asset bundle missing or placeholder"
           with ZipFile("app/build/outputs/apk/release/app-release-unsigned.apk") as apk:
-              for asset in ["players-blender.js","players.js"]:
+              startup = apk.read("assets/index.html").decode()
+              for asset in ["players-blender.js","players.js","venue-models.js","venues.js","stadium.js"]:
+                  assert ('src="' + asset + '"') in startup, asset + " missing from startup"
                   assert apk.read("assets/"+asset) == Path("app/src/main/assets/"+asset).read_bytes()
               assert apk.read("assets/three-runtime.js") == runtime, "APK runtime differs from built runtime"
               assert "assets/three-license.txt" in apk.namelist(), "Three.js license missing"
