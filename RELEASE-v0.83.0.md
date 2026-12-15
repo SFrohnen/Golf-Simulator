@@ -17,4 +17,4 @@ Tap a suggested distance, swipe the distance left or right to step through prese
 Enable Outdoor mode for larger controls and more contrast. Optional spoken distances and results use an installed English offline Android voice. Turn sound on for announcements. Recorded commentary remains separate.
 
 ## Browser check
-After preparing the offline assets, serve app/src/main/assets on localhost port 3833 and run node tests/play-browser.cjs with Playwright and Chromium installed. Set PLAY_URL to change the address. Set SNAP=1 to write review images to the current directory.
+After preparing the offline assets, serve app/src/main/assets on localhost port 3833 and run node tests/play-browser.cjs and node tests/play-portrait.cjs with Playwright and Chromium installed. Set PLAY_URL to change the address. Set SNAP=1 to write review images to the current directory.
