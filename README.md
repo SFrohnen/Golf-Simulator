@@ -1,6 +1,6 @@
-> **Clubhouse and touch controls · v0.83.0-alpha**
+> **High grass, bushes and lost balls · v0.84.0-alpha**
 >
-> The [build workflow](.github/workflows/android-apk.yml) extracts [r10-source.zip](r10-source.zip). See [controls and release notes](RELEASE-v0.83.0.md). The loose root files and notes below document the legacy prototype.
+> The [build workflow](.github/workflows/android-apk.yml) extracts [r10-source.zip](r10-source.zip). See [cover and scoring notes](RELEASE-v0.84.0.md). The loose root files and notes below document the legacy prototype.
 > [Animated Blender swing and rebuild instructions](characters/motion/README.md)
 > [Local and automated signing instructions](signing/README.md)
 
