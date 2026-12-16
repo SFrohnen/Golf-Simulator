@@ -1,6 +1,6 @@
-> **High grass, bushes and lost balls · v0.84.0-alpha**
+> **Course buildings, bunker relief and softer fairways · v0.85.0-alpha**
 >
-> The [build workflow](.github/workflows/android-apk.yml) extracts [r10-source.zip](r10-source.zip). See [cover and scoring notes](RELEASE-v0.84.0.md). The loose root files and notes below document the legacy prototype.
+> Start with the [engineering handover](HANDOVER.md) and [release notes](RELEASE-v0.85.0.md). The [Android workflow](.github/workflows/android-apk.yml) builds [r10-source.zip](r10-source.zip). The loose root app and notes below describe the legacy prototype.
 > [Animated Blender swing and rebuild instructions](characters/motion/README.md)
 > [Local and automated signing instructions](signing/README.md)
 
