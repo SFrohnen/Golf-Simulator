@@ -1,6 +1,7 @@
 > **Course buildings, bunker relief and softer fairways · v0.85.0-alpha**
 >
 > Start with the [engineering handover](HANDOVER.md) and [release notes](RELEASE-v0.85.0.md). The [Android workflow](.github/workflows/android-apk.yml) builds [r10-source.zip](r10-source.zip). The loose root app and notes below describe the legacy prototype.
+> [Shot diagnostics, course corrections and repeatable camera views](maintenance/README.md)
 > [Animated Blender swing and rebuild instructions](characters/motion/README.md)
 > [Local and automated signing instructions](signing/README.md)
 
