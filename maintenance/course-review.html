@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Private Range · Course inspection</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1180px;padding:20px clamp(14px,4vw,48px);background:#091f1a;color:#f5f7ea;font:16px/1.45 system-ui}header,nav,section,footer,label{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between}small,a{color:#c5f783}small{font-weight:750;letter-spacing:2px}h1{font-size:clamp(24px,4vw,38px);letter-spacing:-.04em;margin:12px 0}
+select,button{padding:10px;border-radius:12px;border:1px solid #608172;background:#12332c;color:inherit;font:inherit;cursor:pointer}select{max-width:100%}button.active{background:#d6fb8a;color:#12332c}
+canvas{display:block;width:100%;height:clamp(330px,57vh,680px);border-radius:16px;cursor:crosshair;touch-action:manipulation}
+section:empty{display:none}section{margin:12px 0;font-size:14px}input{accent-color:#c5f783;width:106px}
+output{display:block;padding:12px;background:#183c32;border-radius:12px;margin:10px 0;color:#e3fab0;font-variant-numeric:tabular-nums}footer{font-size:13px;color:#b8c8be;margin-top:12px}i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px}
+@media(max-width:600px){nav{gap:6px}select,button{font-size:14px;padding:10px 8px}#layout{flex:1}section{gap:8px}canvas{height:51vh}header small{font-size:11px}}
+</style>
+<header><small>PRIVATE RANGE &nbsp; / &nbsp; FIELD REVIEW</small><a href="course-data-license.txt">Data credits</a></header>
+<h1>Check a landing spot</h1>
+<nav><select id="layout" aria-label="Layout"></select><select id="hole" aria-label="Hole"></select><button id="prev" aria-label="Previous hole">←</button><button id="next" aria-label="Next hole">→</button></nav>
+<section id="quick"></section>
+<canvas id="map" aria-label="Aerial view of the selected hole. Tap to inspect a lie."></canvas>
+<output id="result" aria-live="polite">Loading aerial…</output>
+<section id="examples"></section>
+<section><button id="toggle" class="active">Overlay</button><label>Opacity <input id="alpha" type="range" min="0" max="100" value="65"></label><label>Zoom <input id="zoom" type="range" min="1" max="4" value="1" step=".1"></label></section>
+<section id="key"></section>
+<footer>Tap to check the ground lie. Zoom centres on the selected spot. Distances are straight lines. Shots can also hit trees or roll into hazards. Outlines and vegetation are estimates.</footer>
+<footer>© OpenStreetMap contributors · GeoBasis DE/LVGL-SL 2022 and GeoBasis-DE/LVermGeoRP 2026, dl-de/by-2-0, cropped and overlaid · Luxembourg ACT 2025, CC0.</footer>
+<script src="course.js"></script><script src="course-packs.js"></script><script src="course-world-data.js"></script><script src="course-world.js"></script><script src="aerial.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), W=R10CourseWorld,E=R10Course, packs=R10BundledCourses.packs;
+const names={trier:'Trier',kikuoka:'Kikuoka',weiherhof:'Weiherhof A/B','weiherhof-bc':'Weiherhof B/C','weiherhof-ac':'Weiherhof A/C'};
+const map=$('map'),ctx=map.getContext('2d'),layout=$('layout'),hole=$('hole');
+const palette={fairway:'#cffa69',green:'#50ffe0',bunker:'#fff1b7',water:'#6bbaff',woodland:'#4bd485',tree_row:'#4bd485',tree:'#ffacdf',ob:'#ff647c',tee:'#fff'};
+for(const [text,color] of Object.entries({Fairway:palette.fairway,Green:palette.green,Sand:palette.bunker,Trees:palette.tree,Woods:palette.woodland,'Long rough':'#bea35b','High grass':'#a8652c',Bushes:'#2b3618',Water:palette.water,OB:palette.ob})){
+ const el=document.createElement('span');el.innerHTML='<i style="background:'+color+'"></i>'+text;$('key').append(el);
+}
+for(const c of packs)layout.add(new Option(names[c.id],c.id));
+let h,point,photo,inverse,show=true;
+const photos=new Map();
+// Each Weiherhof combination uses a separate local origin. Convert via the shared cover grid.
+function translate(p,from,to){
+ const origins=id=>W.data()[id].coverOrigin.slice(1);
+ return p.map((x,i)=>x-origins(from)[i]+origins(to)[i]);
+}
+function examples(){
+ const menu=$('examples');menu.replaceChildren();
+ function add(label,action){
+  const button=document.createElement('button');button.textContent=label;button.onclick=action;menu.append(button);
+ }
+ if(h.loopRef==='B3'){
+  for(const [text,p] of [['Fairway',[-265,283]],['Long rough',[-330,270]],['High grass',[-230,245]],['Bushes',[-300,270]]]){
+   add(text,()=>{point=translate(p,'weiherhof',h.worldId);draw()});
+  }
+ }
+ if(h.worldId.startsWith('weiherhof')&&h.loopRef){
+  const other=packs.find(c=>c.id!==h.worldId&&c.id.startsWith('weiherhof')&&c.holes.some(x=>x.loopRef===h.loopRef));
+  if(other)add('Same hole on '+names[other.id].slice(-3),()=>{
+   const q=point&&translate(point,h.worldId,other.id),z=$('zoom').value;
+   select(other.id,other.holes.find(x=>x.loopRef===h.loopRef).number);point=q;$('zoom').value=z;draw();
+  });
+ }
+}
+function select(id,n){
+ const c=packs.find(c=>c.id===id);layout.value=id;hole.replaceChildren(...c.holes.map(x=>new Option('Hole '+x.number+(x.loopRef?' · '+x.loopRef:''),x.number)));
+ hole.value=n;h=W.attach(c,c.holes[n-1]);point=null;$('zoom').value=1;inverse=null;examples();
+ ctx.clearRect(0,0,map.width,map.height);$('result').textContent='Loading aerial…';
+ for(const b of $('quick').children)b.classList.toggle('active',b.dataset.key===id+'-'+n);
+ const src=R10Aerial[id].file;
+ if(!photos.has(src)){const img=new Image();img.onload=draw;img.onerror=()=>$('result').textContent='Aerial unavailable';photos.set(src,img);img.src=src}
+ photo=photos.get(src);draw();
+}
+function draw(){
+ if(!h||!photo?.naturalWidth)return;
+ const w=map.clientWidth,v=map.clientHeight,d=Math.min(2,devicePixelRatio);
+ map.width=Math.round(w*d);map.height=Math.round(v*d);ctx.scale(d,d);
+ // Rotate around the tee so the pin is above it on phones and to its right on wider displays.
+ const angle=(w>v?0:-Math.PI/2)-Math.atan2(h.tee[1]-h.pin[1],h.pin[0]-h.tee[0]),c=Math.cos(angle),s=Math.sin(angle);
+ const rotate=([x,y])=>[c*x+s*y,s*x-c*y];
+ const [l,t,r,b]=W.bounds(h.route.map(rotate)),scale=Math.min(w/(r-l+95),v/(b-t+95))*Number($('zoom').value);
+ const [cx,cy]=point&&$('zoom').value>1?rotate(point):[(l+r)/2,(t+b)/2];
+ const project=p=>{const [x,y]=rotate(p);return [w/2+(x-cx)*scale,v/2+(y-cy)*scale]};
+ inverse=(x,y)=>rotate([(x-w/2)/scale+cx,(y-v/2)/scale+cy]);
+ const a=R10Aerial[h.worldId];
+ ctx.save();ctx.translate(...project([a.x,-a.y]));ctx.rotate(angle);ctx.drawImage(photo,0,0,a.w*scale,a.h*scale);ctx.restore();
+ if(show){
+  ctx.save();ctx.globalAlpha=$('alpha').value/100;ctx.imageSmoothingEnabled=false;W.drawCover(ctx,h,project);
+  for(const f of h.surfaces){
+   if(!palette[f.type])continue;
+   ctx.strokeStyle=palette[f.type];ctx.lineWidth=f.type==='tree'?2:1.4;
+   for(const ring of [f.ring,...(f.holes||[])]){
+    ctx.beginPath();for(const p of ring)ctx.lineTo(...project(p));ctx.closePath();ctx.stroke();
+   }
+  }
+  ctx.restore();
+ }
+ ctx.strokeStyle='#ffffffbf';ctx.setLineDash([5,6]);ctx.beginPath();for(const p of h.route)ctx.lineTo(...project(p));ctx.stroke();ctx.setLineDash([]);
+ for(const [p,txt] of [[h.tee,'T'],[h.pin,'P'],[point,'+']]){
+  if(!p)continue;
+  const [x,y]=project(p);ctx.beginPath();ctx.arc(x,y,11,0,2*Math.PI);ctx.fillStyle=txt==='+'?'#fdc24a':'#092e28';ctx.fill();ctx.strokeStyle='white';ctx.stroke();ctx.font='bold 14px system-ui';ctx.textAlign='center';ctx.fillStyle=txt==='+'?'black':'white';ctx.fillText(txt,x,y+5);
+ }
+ const lie=point&&E.lie(h,point);
+ $('result').textContent=point?lie.toUpperCase()+(E.lostCover(lie)?' · Lost ball +1':['water','ob'].includes(lie)?' · Penalty +1':'')+' · '+Math.round(E.dist(h.tee,point))+' m from tee · '+Math.round(E.dist(point,h.pin))+' m to pin':'Tee to pin '+Math.round(E.dist(h.tee,h.pin))+' m · Tap the aerial to inspect a lie';
+}
+for(const [id,n,label] of [['weiherhof',6,'A6'],['weiherhof',7,'A7'],['weiherhof',12,'B3'],['weiherhof',16,'B7'],['kikuoka',4,'K4'],['kikuoka',9,'K9'],['trier',18,'T18']]){
+ const b=document.createElement('button');b.textContent=label;b.dataset.key=id+'-'+n;b.onclick=()=>select(id,n);$('quick').append(b);
+}
+layout.onchange=()=>select(layout.value,1);hole.onchange=()=>select(layout.value,+hole.value);
+$('prev').onclick=()=>select(layout.value,(+hole.value+16)%18+1);$('next').onclick=()=>select(layout.value,+hole.value%18+1);
+$('alpha').oninput=$('zoom').oninput=draw;$('toggle').onclick=()=>{show=!show;$('toggle').classList.toggle('active',show);draw()};
+map.onclick=e=>{const box=map.getBoundingClientRect();if(inverse){point=inverse(e.clientX-box.left,e.clientY-box.top);draw()}};
+window.onresize=draw;select('weiherhof',12);
+</script></html>

@@ -44,3 +44,21 @@ GITHUB_SHA=$(git rev-parse HEAD) R10_CHROMIUM=/usr/bin/chromium \
 Open the output index.html. Inspect report.json for errors, the renderer and asset readiness. Compare matching PNG names from separate checkouts. Preserve each version’s generated assets. The views cover Kikuoka 1, 4, 9 and 10, Weiherhof 1, B3 and 18, Trier 16 and 18, including a tournament view. Use a physical phone for thermal stability, input latency and frame pacing.
 
 For a floating ball, compare terrainMesh, gridHeight and visualHeight with alignBunkerBed (course3d.js line 39). For a missing window, inspect the glass quads in VenueKit.draw and the facadeWindows diagnostic. For missing distant trees, compare the static triangle count with woodlandInfill. The shader and Three.js conversion live in three-scene.js. Run tests/course-finish.test.js, tests/visual-realism-v066.test.js and tests/three-scene.test.js before shipping.
+
+## Compare an aerial with game rulings
+
+From the repository root, export the current archive to a separate directory. This is a review tool outside the APK. It reads only the packaged course modules, imagery and attribution. No Android build is needed.
+
+```sh
+python3 maintenance/course-review.py course-review
+python3 -m http.server 3834 --bind 127.0.0.1 --directory course-review
+# In a second terminal from the repository root
+cd r10-build
+R10_CHROMIUM=/usr/bin/chromium node ../maintenance/check-course-review.cjs http://127.0.0.1:3834/
+```
+
+Open http://127.0.0.1:3834/ in a browser. The optional test uses Playwright from the extracted source after npm install. Keep the exported data outside commits. Regenerate after repacking. To inspect the current signed release, use the matching Git revision.
+
+Select a hole or use the seven shortcuts. T and P mark tee and pin. The dashed line follows the stored route. Tap the image to get the course engine’s ground ruling. Zoom around that point or hide the overlay to inspect the original imagery. The two B3 layouts offer examples for fairway, long rough, high grass and bushes. Switch layouts to inspect the same position in both coordinate systems. This tool cannot predict a complete shot or verify real grass height. A tree footprint can return OB even when a shot in flight could clear the canopy.
+
+The 0.85 review confirmed the earlier A6/A7 fairway, B7 opening, Kikuoka 4 and 9 tree, and Trier 18 clearance checks. The aerials are from different years. Collect current on-course evidence before moving these features again.
